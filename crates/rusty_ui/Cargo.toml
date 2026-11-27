@@ -1,0 +1,17 @@
+[package]
+name = "rusty_ui"
+description = "Thème et composants de la charte Rusty Suite pour egui"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+edition = "2021"
+
+[dependencies]
+egui.workspace = true
+egui-phosphor.workspace = true
+rusty_logo = { path = "../rusty_logo", features = ["egui"] }
+
+[dev-dependencies]
+eframe.workspace = true
+serde_json = "1"

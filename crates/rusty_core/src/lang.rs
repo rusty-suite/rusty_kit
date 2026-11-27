@@ -1,0 +1,245 @@
+//! Langues (charte, 05 et 06) : packs TOML intégrés, copiés dans le dossier de données au
+//! premier lancement, mis à jour depuis le dépôt quand le réseau est actif.
+//!
+//! Les textes sont empilés par couches, la dernière l'emportant :
+//!   1. anglais : pack commun du kit puis pack de l'application (toutes les clés) ;
+//!   2. langue choisie : pack commun du kit puis pack intégré de l'application ;
+//!   3. fichier local `<données>/lang/<stem>.toml` (modifié ou téléchargé).
+//! Un pack local incomplet garde donc la traduction intégrée, puis l'anglais ; une clé
+//! introuvable s'affiche telle quelle (jamais de plantage).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// Langues de base de la suite, l'anglais en premier (défaut et repli).
+pub const STEMS: [&str; 7] = ["EN_en", "FR_fr", "CH_fr", "DE_de", "CH_de", "IT_it", "CH_it"];
+
+/// Packs communs du kit (section `[kit]` : libellés des composants communs).
+const KIT_PACKS: [(&str, &str); 7] = [
+    ("EN_en", include_str!("../lang/EN_en.toml")),
+    ("FR_fr", include_str!("../lang/FR_fr.toml")),
+    ("CH_fr", include_str!("../lang/CH_fr.toml")),
+    ("DE_de", include_str!("../lang/DE_de.toml")),
+    ("CH_de", include_str!("../lang/CH_de.toml")),
+    ("IT_it", include_str!("../lang/IT_it.toml")),
+    ("CH_it", include_str!("../lang/CH_it.toml")),
+];
+
+/// Packs intégrés d'une application : `(stem, texte TOML)`, au moins `EN_en`.
+pub type Packs = &'static [(&'static str, &'static str)];
+
+/// Langue active : table plate `section.cle -> texte`.
+#[derive(Clone, Debug, Default)]
+pub struct Lang {
+    pub stem: String,
+    values: BTreeMap<String, String>,
+}
+
+impl Lang {
+    /// Charge la langue `chosen` (vide = langue du système) pour une application.
+    pub fn load(app_packs: Packs, data_dir: &Path, chosen: &str) -> Self {
+        let stem = if chosen.is_empty() { system_stem().to_owned() } else { chosen.to_owned() };
+        let mut values = BTreeMap::new();
+        let local = std::fs::read_to_string(local_file(data_dir, &stem)).ok();
+        let mut layers: Vec<&str> = Vec::new();
+        layers.extend(kit_pack("EN_en"));
+        layers.extend(app_pack(app_packs, "EN_en"));
+        if stem != "EN_en" {
+            layers.extend(kit_pack(&stem));
+            layers.extend(app_pack(app_packs, &stem));
+        }
+        if let Some(l) = local.as_deref() {
+            layers.push(l);
+        }
+        for text in layers {
+            match toml::from_str::<toml::Table>(text) {
+                Ok(table) => flatten("", &table, &mut values),
+                Err(e) => log::warn!("Pack de langue illisible ignoré ({stem}) : {e}"),
+            }
+        }
+        Self { stem, values }
+    }
+
+    /// Texte d'une clé (`section.cle`) ; la clé elle-même si elle n'existe nulle part.
+    pub fn t(&self, key: &str) -> String {
+        self.values.get(key).cloned().unwrap_or_else(|| key.to_owned())
+    }
+
+    /// Texte avec variables nommées : `tf("scan.found", &[("count", "3")])`.
+    pub fn tf(&self, key: &str, args: &[(&str, &str)]) -> String {
+        args.iter().fold(self.t(key), |text, (name, value)| text.replace(&format!("{{{name}}}"), value))
+    }
+
+    /// `true` si la clé existe dans au moins une couche.
+    pub fn has(&self, key: &str) -> bool {
+        self.values.contains_key(key)
+    }
+
+    /// Code court affiché sur le bouton Langue (ex. « FR », « DE »).
+    pub fn code(&self) -> String {
+        self.stem.split('_').nth(1).unwrap_or("en").to_uppercase()
+    }
+
+    /// Toutes les clés chargées (tests de cohérence des applications).
+    pub fn keys(&self) -> impl Iterator<Item = &String> {
+        self.values.keys()
+    }
+}
+
+fn kit_pack(stem: &str) -> Option<&'static str> {
+    KIT_PACKS.iter().find(|(s, _)| *s == stem).map(|(_, t)| *t)
+}
+
+fn app_pack(packs: Packs, stem: &str) -> Option<&'static str> {
+    packs.iter().find(|(s, _)| *s == stem).map(|(_, t)| *t)
+}
+
+fn flatten(prefix: &str, table: &toml::Table, out: &mut BTreeMap<String, String>) {
+    for (key, value) in table {
+        let full = if prefix.is_empty() { key.clone() } else { format!("{prefix}.{key}") };
+        match value {
+            toml::Value::Table(sub) => flatten(&full, sub, out),
+            toml::Value::String(s) => {
+                out.insert(full, s.clone());
+            }
+            other => {
+                out.insert(full, other.to_string());
+            }
+        }
+    }
+}
+
+/// Langue du système, ramenée à l'une des langues de base (anglais par défaut).
+pub fn system_stem() -> &'static str {
+    stem_for_locale(&sys_locale::get_locale().unwrap_or_default())
+}
+
+fn stem_for_locale(locale: &str) -> &'static str {
+    let l = locale.to_lowercase().replace('_', "-");
+    match () {
+        _ if l.starts_with("fr-ch") => "CH_fr",
+        _ if l.starts_with("de-ch") => "CH_de",
+        _ if l.starts_with("it-ch") => "CH_it",
+        _ if l.starts_with("fr") => "FR_fr",
+        _ if l.starts_with("de") => "DE_de",
+        _ if l.starts_with("it") => "IT_it",
+        _ => "EN_en",
+    }
+}
+
+/// Fichier local d'une langue.
+pub fn local_file(data_dir: &Path, stem: &str) -> PathBuf {
+    data_dir.join("lang").join(format!("{stem}.toml"))
+}
+
+/// Nom affiché d'une langue (clé `lang_name` de son pack).
+pub fn language_name(app_packs: Packs, stem: &str) -> String {
+    for text in [app_pack(app_packs, stem), kit_pack(stem)].into_iter().flatten() {
+        if let Some(name) = toml::from_str::<toml::Table>(text).ok().and_then(|t| t.get("lang_name").and_then(|v| v.as_str()).map(str::to_owned)) {
+            return name;
+        }
+    }
+    stem.to_owned()
+}
+
+/// Copie les packs intégrés de l'application dans `<données>/lang/` s'ils n'y sont pas
+/// encore (premier lancement, charte 05). Les fichiers existants ne sont jamais écrasés.
+pub fn install_local(app_packs: Packs, data_dir: &Path) {
+    let _ = std::fs::create_dir_all(data_dir.join("lang"));
+    for (stem, text) in app_packs {
+        let path = local_file(data_dir, stem);
+        if !path.exists() {
+            let _ = std::fs::write(path, text);
+        }
+    }
+}
+
+/// Met à jour les packs locaux depuis `raw.githubusercontent.com/rusty-suite/<repo>/main/lang/`.
+/// À lancer dans un fil d'exécution séparé, seulement si le réseau est actif.
+/// Renvoie le nombre de fichiers mis à jour. Un fichier distant invalide est ignoré.
+pub fn refresh_remote(repo: &str, data_dir: &Path, user_agent: &str) -> Result<usize, String> {
+    let _ = std::fs::create_dir_all(data_dir.join("lang"));
+    let mut updated = 0;
+    for stem in STEMS {
+        let url = format!("https://raw.githubusercontent.com/rusty-suite/{repo}/main/lang/{stem}.toml");
+        let Ok(resp) = ureq::get(&url).set("User-Agent", user_agent).timeout(std::time::Duration::from_secs(10)).call() else {
+            continue; // langue absente du dépôt : rien à faire
+        };
+        let Ok(text) = resp.into_string() else { continue };
+        if toml::from_str::<toml::Table>(&text).is_err() {
+            log::warn!("Pack distant invalide ignoré : {stem}");
+            continue;
+        }
+        let path = local_file(data_dir, stem);
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+            std::fs::write(&path, text).map_err(|e| e.to_string())?;
+            updated += 1;
+        }
+    }
+    Ok(updated)
+}
+
+/// Vérifie qu'un ensemble de packs a exactement les clés de l'anglais (test à appeler par
+/// chaque application). Renvoie la liste des écarts, vide si tout est cohérent.
+pub fn check_packs(packs: &[(&str, &str)]) -> Vec<String> {
+    let keys = |text: &str| -> Vec<String> {
+        let mut m = BTreeMap::new();
+        if let Ok(t) = toml::from_str::<toml::Table>(text) {
+            flatten("", &t, &mut m);
+        }
+        m.into_keys().collect()
+    };
+    let Some((_, en)) = packs.iter().find(|(s, _)| *s == "EN_en") else {
+        return vec!["pack EN_en manquant".into()];
+    };
+    let reference = keys(en);
+    let mut problems = Vec::new();
+    for (stem, text) in packs {
+        let k = keys(text);
+        for missing in reference.iter().filter(|r| !k.contains(r)) {
+            problems.push(format!("{stem} : clé manquante {missing}"));
+        }
+        for extra in k.iter().filter(|x| !reference.contains(x)) {
+            problems.push(format!("{stem} : clé en trop {extra}"));
+        }
+    }
+    problems
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kit_packs_are_consistent() {
+        assert_eq!(check_packs(&KIT_PACKS), Vec::<String>::new());
+    }
+
+    #[test]
+    fn kit_packs_have_no_em_dash() {
+        // Charte, 05 : pas de tiret cadratin dans les textes.
+        for (stem, text) in KIT_PACKS {
+            assert!(!text.contains('—'), "{stem} contient un tiret cadratin");
+        }
+    }
+
+    #[test]
+    fn layers_and_fallbacks() {
+        static APP: [(&str, &str); 2] = [("EN_en", "[app]\ntitle = \"Tool\"\nonly_en = \"English\"\n"), ("FR_fr", "[app]\ntitle = \"Outil\"\n")];
+        let dir = std::env::temp_dir().join(format!("rusty_core_lang_{}", std::process::id()));
+        let fr = Lang::load(&APP, &dir, "FR_fr");
+        assert_eq!(fr.t("app.title"), "Outil");
+        assert_eq!(fr.t("app.only_en"), "English");
+        assert_eq!(fr.t("kit.copied"), "Copié");
+        assert_eq!(fr.t("missing.key"), "missing.key");
+        assert_eq!(fr.code(), "FR");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn locale_mapping() {
+        assert_eq!(stem_for_locale("fr-CH"), "CH_fr");
+        assert_eq!(stem_for_locale("de_DE"), "DE_de");
+        assert_eq!(stem_for_locale("ja-JP"), "EN_en");
+    }
+}
