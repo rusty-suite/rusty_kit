@@ -1,0 +1,30 @@
+# Changelog
+
+Toutes les modifications notables de ce projet sont documentées ici.
+
+Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
+et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) :
+`MAJEUR.MINEUR.CORRECTIF`, tags Git `vX.Y.Z` identiques à la version du workspace.
+
+## [Non publié]
+
+## [0.1.0] - 2026-11-28
+
+Première version.
+
+### Ajouté
+- `rusty_logo` : logo animé de la charte (8 animations, 4 statuts), repris du kit de charte.
+- `rusty_ui` : thème egui 0.31 généré depuis `tokens.json`, polices embarquées (Inter,
+  JetBrains Mono, icônes Phosphor), composants de la charte (en-tête, menu latéral, barre
+  d'outils, barre d'état, boutons, bouton d'action avec état, sliders 2 et 3 positions,
+  liste, champs texte / mot de passe / chemin, valeur copiable, zone de dépôt, carte de
+  fichier, bannières, notifications, barre de progression, dialogues), navigation clavier
+  par zones (Alt+1 à Alt+5, F6, F1), fenêtres Langue, À propos et Mise à jour, galerie.
+- `rusty_core` : dossier de données portable, langues par couches (7 langues, packs
+  communs du kit, mise à jour depuis GitHub), vérification du réseau, réglages, journal
+  avec rotation et rapport de plantage, instance unique, mise à jour avec contrôle SHA-256
+  et retour arrière automatique.
+- Charte de la suite dans `docs/charte`.
+
+[Non publié]: https://github.com/rusty-suite/rusty_kit/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/rusty-suite/rusty_kit/releases/tag/v0.1.0
