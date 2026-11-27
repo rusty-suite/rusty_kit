@@ -8,6 +8,15 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.1.1] - 2026-11-28
+
+### Corrigé
+- Langues : les packs locaux sont remplacés par ceux du programme quand sa version change
+  (`install_local` reçoit la version) ; un ancien fichier local ne masque plus les textes récents.
+- Langues : un pack distant plus ancien que le programme (clés manquantes) est ignoré
+  (`refresh_remote` reçoit les packs intégrés).
+- Langues : le pack anglais historique `EN_en.default.toml` est accepté depuis les dépôts.
+
 ## [0.1.0] - 2026-11-28
 
 Première version.
@@ -26,5 +35,6 @@ Première version.
   et retour arrière automatique.
 - Charte de la suite dans `docs/charte`.
 
-[Non publié]: https://github.com/rusty-suite/rusty_kit/compare/v0.1.0...HEAD
+[Non publié]: https://github.com/rusty-suite/rusty_kit/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/rusty-suite/rusty_kit/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/rusty-suite/rusty_kit/releases/tag/v0.1.0
