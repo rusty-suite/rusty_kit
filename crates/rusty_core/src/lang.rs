@@ -161,11 +161,14 @@ pub fn refresh_remote(repo: &str, data_dir: &Path, user_agent: &str) -> Result<u
     let _ = std::fs::create_dir_all(data_dir.join("lang"));
     let mut updated = 0;
     for stem in STEMS {
-        let url = format!("https://raw.githubusercontent.com/rusty-suite/{repo}/main/lang/{stem}.toml");
-        let Ok(resp) = ureq::get(&url).set("User-Agent", user_agent).timeout(std::time::Duration::from_secs(10)).call() else {
+        // Convention historique de la suite : le pack anglais s'appelle `EN_en.default.toml`.
+        let names = [format!("{stem}.toml"), format!("{stem}.default.toml")];
+        let Some(text) = names.iter().find_map(|name| {
+            let url = format!("https://raw.githubusercontent.com/rusty-suite/{repo}/main/lang/{name}");
+            ureq::get(&url).set("User-Agent", user_agent).timeout(std::time::Duration::from_secs(10)).call().ok()?.into_string().ok()
+        }) else {
             continue; // langue absente du dépôt : rien à faire
         };
-        let Ok(text) = resp.into_string() else { continue };
         if toml::from_str::<toml::Table>(&text).is_err() {
             log::warn!("Pack distant invalide ignoré : {stem}");
             continue;
