@@ -142,22 +142,37 @@ pub fn language_name(app_packs: Packs, stem: &str) -> String {
     stem.to_owned()
 }
 
-/// Copie les packs intégrés de l'application dans `<données>/lang/` s'ils n'y sont pas
-/// encore (premier lancement, charte 05). Les fichiers existants ne sont jamais écrasés.
-pub fn install_local(app_packs: Packs, data_dir: &Path) {
-    let _ = std::fs::create_dir_all(data_dir.join("lang"));
+/// Copie les packs intégrés de l'application dans `<données>/lang/` (charte 05) :
+/// au premier lancement, et à chaque changement de version de l'application, pour qu'un
+/// ancien fichier local ne masque jamais les textes d'une version plus récente.
+pub fn install_local(app_packs: Packs, data_dir: &Path, app_version: &str) {
+    let dir = data_dir.join("lang");
+    let _ = std::fs::create_dir_all(&dir);
+    let marker = dir.join(".version");
+    let same_version = std::fs::read_to_string(&marker).map(|v| v.trim() == app_version).unwrap_or(false);
     for (stem, text) in app_packs {
         let path = local_file(data_dir, stem);
-        if !path.exists() {
+        if !same_version || !path.exists() {
             let _ = std::fs::write(path, text);
         }
     }
+    let _ = std::fs::write(marker, app_version);
+}
+
+/// Clés d'un pack (table plate).
+fn pack_keys(text: &str) -> Option<std::collections::BTreeSet<String>> {
+    let table = toml::from_str::<toml::Table>(text).ok()?;
+    let mut m = BTreeMap::new();
+    flatten("", &table, &mut m);
+    Some(m.into_keys().collect())
 }
 
 /// Met à jour les packs locaux depuis `raw.githubusercontent.com/rusty-suite/<repo>/main/lang/`.
 /// À lancer dans un fil d'exécution séparé, seulement si le réseau est actif.
 /// Renvoie le nombre de fichiers mis à jour. Un fichier distant invalide est ignoré.
-pub fn refresh_remote(repo: &str, data_dir: &Path, user_agent: &str) -> Result<usize, String> {
+/// Un pack distant n'est retenu que s'il contient toutes les clés du pack intégré de la
+/// même langue : un pack plus ancien que le programme (clés manquantes) est ignoré.
+pub fn refresh_remote(repo: &str, app_packs: Packs, data_dir: &Path, user_agent: &str) -> Result<usize, String> {
     let _ = std::fs::create_dir_all(data_dir.join("lang"));
     let mut updated = 0;
     for stem in STEMS {
@@ -169,9 +184,15 @@ pub fn refresh_remote(repo: &str, data_dir: &Path, user_agent: &str) -> Result<u
         }) else {
             continue; // langue absente du dépôt : rien à faire
         };
-        if toml::from_str::<toml::Table>(&text).is_err() {
+        let Some(remote_keys) = pack_keys(&text) else {
             log::warn!("Pack distant invalide ignoré : {stem}");
             continue;
+        };
+        if let Some(bundled) = app_pack(app_packs, stem).and_then(pack_keys) {
+            if !bundled.is_subset(&remote_keys) {
+                log::info!("Pack distant {stem} plus ancien que le programme : ignoré");
+                continue;
+            }
         }
         let path = local_file(data_dir, stem);
         if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
@@ -237,6 +258,46 @@ mod tests {
         assert_eq!(fr.t("missing.key"), "missing.key");
         assert_eq!(fr.code(), "FR");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn local_packs_are_replaced_when_the_version_changes() {
+        static APP: [(&str, &str); 1] = [("EN_en", "[app]
+title = \"v2\"
+")];
+        let dir = std::env::temp_dir().join(format!("rusty_core_install_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("lang")).unwrap();
+        std::fs::write(local_file(&dir, "EN_en"), "[app]
+title = \"v1\"
+").unwrap();
+        std::fs::write(dir.join("lang").join(".version"), "1.0.0").unwrap();
+        install_local(&APP, &dir, "2.0.0");
+        assert_eq!(Lang::load(&APP, &dir, "EN_en").t("app.title"), "v2");
+        // Même version : une modification locale est conservée.
+        std::fs::write(local_file(&dir, "EN_en"), "[app]
+title = \"perso\"
+").unwrap();
+        install_local(&APP, &dir, "2.0.0");
+        assert_eq!(Lang::load(&APP, &dir, "EN_en").t("app.title"), "perso");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn older_remote_pack_is_detected() {
+        let bundled = pack_keys("[ui]
+a = \"1\"
+b = \"2\"
+").unwrap();
+        let older = pack_keys("[ui]
+a = \"1\"
+").unwrap();
+        let newer = pack_keys("[ui]
+a = \"1\"
+b = \"2\"
+c = \"3\"
+").unwrap();
+        assert!(!bundled.is_subset(&older));
+        assert!(bundled.is_subset(&newer));
     }
 
     #[test]
