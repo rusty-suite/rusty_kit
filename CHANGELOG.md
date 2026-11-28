@@ -8,6 +8,13 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.3.3] - 2026-11-28
+
+### Corrigé
+- `privacy_check.sh` : les profils système de Windows (`Default`, `Public`) ne sont plus
+  signalés ; le résultat est donné pour chaque fichier ; le nom du compte n'est cherché
+  que dans un chemin (un nom court donnait de faux positifs).
+
 ## [0.3.2] - 2026-11-28
 
 ### Ajouté
