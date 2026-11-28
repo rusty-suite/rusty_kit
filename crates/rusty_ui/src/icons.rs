@@ -6,6 +6,11 @@
 
 use egui_phosphor::regular as ph;
 
+/// Jeu complet Phosphor Regular, pour les symboles pas encore au catalogue. Toujours
+/// préférer les constantes ci-dessous ; un symbole devenu courant rejoint le catalogue
+/// et la charte.
+pub use egui_phosphor::regular as phosphor;
+
 /// Famille de police réservée aux icônes : Phosphor seule, car Inter possède aussi des
 /// glyphes dans la zone privée d'Unicode et masquerait les icônes en repli.
 pub const ICON_FAMILY: &str = "rusty-icons";
@@ -76,3 +81,37 @@ pub const CARET_LEFT: &str = ph::CARET_LEFT;
 pub const CARET_RIGHT: &str = ph::CARET_RIGHT;
 pub const CARET_DOWN: &str = ph::CARET_DOWN;
 pub const KEYBOARD: &str = ph::KEYBOARD;
+
+/// Libellé « icône + texte » pour un bouton ou un label : l'icône utilise la police des
+/// icônes et le texte la police Inter, dans un seul libellé. Nécessaire car Inter
+/// possède aussi des glyphes dans la zone privée d'Unicode : une icône écrite dans un
+/// texte ordinaire (`format!("{} {}", icône, texte)`) afficherait un mauvais caractère.
+/// La couleur reste celle du widget (thème : repos, survol, désactivé).
+pub fn with_text(icon: &str, text: &str) -> egui::WidgetText {
+    with_text_sized(icon, text, crate::tokens::FONT_BODY_SIZE)
+}
+
+/// Variante à taille donnée (le texte suit la même taille que l'icône).
+pub fn with_text_sized(icon: &str, text: &str, size: f32) -> egui::WidgetText {
+    use egui::text::{LayoutJob, TextFormat};
+    let mut job = LayoutJob::default();
+    let color = egui::Color32::PLACEHOLDER; // remplacée par la couleur du widget
+    job.append(icon, 0.0, TextFormat { font_id: font(size), color, valign: egui::Align::Center, ..Default::default() });
+    let text_font = egui::FontId::proportional(size);
+    job.append(text, 6.0, TextFormat { font_id: text_font, color, valign: egui::Align::Center, ..Default::default() });
+    egui::WidgetText::LayoutJob(job)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icon_and_text_use_their_own_fonts() {
+        let egui::WidgetText::LayoutJob(job) = with_text(GEAR, "Settings") else { panic!("LayoutJob attendu") };
+        assert_eq!(job.sections.len(), 2);
+        assert_eq!(job.sections[0].format.font_id.family, egui::FontFamily::Name(ICON_FAMILY.into()));
+        assert_eq!(job.sections[1].format.font_id.family, egui::FontFamily::Proportional);
+        assert_eq!(job.text, format!("{GEAR}Settings"));
+    }
+}
