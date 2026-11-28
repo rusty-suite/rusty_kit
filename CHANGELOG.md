@@ -8,6 +8,16 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.3.2] - 2026-11-28
+
+### Ajouté
+- `tools/release_build.sh` : compilation de publication sans chemin personnel dans les
+  binaires (`--remap-path-prefix`).
+- `tools/privacy_check.sh` : contrôle bloquant avant publication (binaires et commits).
+
+### Corrigé
+- Exemple de chemin de la fiche PathField : nom neutre.
+
 ## [0.3.1] - 2026-11-28
 
 ### Corrigé
