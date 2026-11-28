@@ -8,6 +8,12 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.3.1] - 2026-11-28
+
+### Corrigé
+- `setting_row` : un texte d'aide long passe à la ligne au lieu de glisser sous le
+  contrôle (largeur réservée : `SETTING_CONTROL_WIDTH`).
+
 ## [0.3.0] - 2026-11-28
 
 ### Ajouté
