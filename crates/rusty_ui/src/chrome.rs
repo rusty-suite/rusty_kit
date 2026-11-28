@@ -308,10 +308,18 @@ pub fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
         });
 }
 
+/// Largeur réservée au contrôle d'une ligne de réglage (slider à 2 positions avec
+/// son libellé, liste, bouton).
+pub const SETTING_CONTROL_WIDTH: f32 = 200.0;
+
 /// Ligne de réglage : libellé à gauche, contrôle à droite (charte, 01).
 pub fn setting_row(ui: &mut Ui, label: &str, help: Option<&str>, control: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
+        // Le contrôle est dessiné après le texte : on lui réserve sa place pour qu'un
+        // texte d'aide long passe à la ligne au lieu de glisser sous le contrôle.
+        let text_width = (ui.available_width() - SETTING_CONTROL_WIDTH).max(120.0);
         ui.vertical(|ui| {
+            ui.set_max_width(text_width);
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(Text::Body.rich(label).color(t::TEXT_PRIMARY));
             if let Some(h) = help {
