@@ -8,6 +8,14 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.3.0] - 2026-11-28
+
+### Ajouté
+- `rusty_ui::icons::with_text` : libellé « icône + texte » (police des icônes et police
+  Inter dans un seul libellé, couleur du widget conservée). Évite qu'une icône écrite dans
+  un texte ordinaire s'affiche comme un mauvais caractère.
+- `rusty_ui::icons::phosphor` : jeu Phosphor complet pour les symboles pas encore au catalogue.
+
 ## [0.2.0] - 2026-11-28
 
 ### Ajouté
@@ -43,7 +51,8 @@ Première version.
   et retour arrière automatique.
 - Charte de la suite dans `docs/charte`.
 
-[Non publié]: https://github.com/rusty-suite/rusty_kit/compare/v0.2.0...HEAD
+[Non publié]: https://github.com/rusty-suite/rusty_kit/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/rusty-suite/rusty_kit/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/rusty-suite/rusty_kit/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/rusty-suite/rusty_kit/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/rusty-suite/rusty_kit/releases/tag/v0.1.0
