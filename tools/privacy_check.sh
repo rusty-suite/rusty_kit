@@ -37,11 +37,22 @@ if command -v cygpath >/dev/null 2>&1 && [ -n "${USERPROFILE:-}" ]; then
   patterns+=("$(cygpath -w "$USERPROFILE")" "$(cygpath -m "$USERPROFILE")")
 fi
 
-# Motifs génériques : dossier personnel de n'importe quel compte (Linux, Windows, macOS).
-patterns+=("/home/" ":\Users\\" ":/Users/")
+# Dossier personnel de n'importe quel compte (Linux, Windows, macOS). Les profils
+# système de Windows (Default, Public, All Users) ne désignent personne : ignorés.
+generic_hits() {
+  grep -a -o -E '/home/[A-Za-z0-9._-]+|[A-Za-z]:[\\/]Users[\\/][A-Za-z0-9._ -]+' "$1" \
+    | grep -v -i -E '[\\/](Default|Public|All Users|Default User)$' \
+    | wc -l
+}
 
 for f in "$@"; do
   [ -f "$f" ] || { echo "REFUS : fichier absent : $f" >&2; fail=1; continue; }
+  file_fail=0
+  n=$(generic_hits "$f")
+  if [ "${n:-0}" != "0" ]; then
+    echo "REFUS : $(basename "$f") contient un dossier personnel ($n occurrence(s))." >&2
+    file_fail=1
+  fi
   for p in "${patterns[@]}"; do
     # Les noms très courts (2 caractères ou moins) donneraient de faux positifs.
     [ "${#p}" -le 2 ] && continue
@@ -52,14 +63,14 @@ for f in "$@"; do
       n=$(grep -a -F -c -- "$variant" "$f"); rc=$?
       if [ $rc -gt 1 ]; then
         echo "REFUS : vérification impossible de $(basename "$f") (erreur $rc)." >&2
-        fail=1
+        file_fail=1
       elif [ "${n:-0}" != "0" ]; then
         echo "REFUS : $(basename "$f") contient une donnée personnelle (nom de compte ou dossier personnel, $n occurrence(s))." >&2
-        fail=1
+        file_fail=1
         break
       fi
     done
   done
-  [ $fail -eq 0 ] && echo "$(basename "$f") : aucune donnée personnelle."
+  if [ $file_fail -eq 0 ]; then echo "$(basename "$f") : aucune donnée personnelle."; else fail=1; fi
 done
 exit $fail
