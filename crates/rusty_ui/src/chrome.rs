@@ -66,7 +66,7 @@ fn language_button(ui: &mut Ui, lang_code: &str) -> bool {
 /// nom, description, puce de version, puis Langue et rouage Paramètres à droite.
 pub fn app_header(ctx: &Context, logo: &mut Logo, info: &AppInfo, lang_code: &str) -> ChromeAction {
     let mut action = ChromeAction::None;
-    egui::TopBottomPanel::top("rusty_ui::header")
+    let panel = egui::TopBottomPanel::top("rusty_ui::header")
         .exact_height(t::HEADER_HEIGHT)
         .frame(panel_frame().stroke(Stroke::new(1.0, t::BORDER)))
         .show(ctx, |ui| {
@@ -92,6 +92,7 @@ pub fn app_header(ctx: &Context, logo: &mut Logo, info: &AppInfo, lang_code: &st
                 });
             });
         });
+    crate::keyboard::register_rect(ctx, crate::keyboard::Zone::Menu, panel.response.rect);
     // Ctrl+, : Paramètres (charte, 03).
     if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma)) {
         action = ChromeAction::Settings;
@@ -114,7 +115,7 @@ pub struct StatusInfo<'a> {
 pub fn status_bar(ctx: &Context, s: &StatusInfo<'_>) -> ChromeAction {
     let mut action = ChromeAction::None;
     let kit = texts(ctx);
-    egui::TopBottomPanel::bottom("rusty_ui::statusbar")
+    let panel = egui::TopBottomPanel::bottom("rusty_ui::statusbar")
         .exact_height(t::STATUSBAR_HEIGHT)
         .frame(panel_frame().stroke(Stroke::new(1.0, t::BORDER)))
         .show(ctx, |ui| {
@@ -146,6 +147,7 @@ pub fn status_bar(ctx: &Context, s: &StatusInfo<'_>) -> ChromeAction {
                 });
             });
         });
+    crate::keyboard::register_rect(ctx, crate::keyboard::Zone::Status, panel.response.rect);
     action
 }
 
@@ -163,7 +165,7 @@ pub fn sidebar(ctx: &Context, logo: &mut Logo, info: &AppInfo, items: &[SidebarI
     let mut action = ChromeAction::None;
     let kit = texts(ctx);
     let width = if *collapsed { t::SIDEBAR_COLLAPSED } else { t::SIDEBAR_WIDTH };
-    egui::SidePanel::left("rusty_ui::sidebar")
+    let panel = egui::SidePanel::left("rusty_ui::sidebar")
         .exact_width(width)
         .resizable(false)
         .frame(egui::Frame::new().fill(t::BG_PANEL).stroke(Stroke::new(1.0, t::BORDER)).inner_margin(margin(t::SPACE_2)))
@@ -210,6 +212,7 @@ pub fn sidebar(ctx: &Context, logo: &mut Logo, info: &AppInfo, items: &[SidebarI
                 }
             });
         });
+    crate::keyboard::register_rect(ctx, crate::keyboard::Zone::Menu, panel.response.rect);
     action
 }
 
@@ -243,7 +246,7 @@ fn menu_item(ui: &mut Ui, icon: &str, label: &str, active: bool, collapsed: bool
 /// de l'application à droite, séparateur, puis rouage Paramètres tout à droite.
 pub fn toolbar(ctx: &Context, title: &str, actions: impl FnOnce(&mut Ui)) -> ChromeAction {
     let mut action = ChromeAction::None;
-    egui::TopBottomPanel::top("rusty_ui::toolbar")
+    let panel = egui::TopBottomPanel::top("rusty_ui::toolbar")
         .exact_height(t::HEADER_HEIGHT)
         .frame(egui::Frame::new().fill(t::BG_WINDOW).stroke(Stroke::new(1.0, t::BORDER)).inner_margin(margin_xy(t::SPACE_6, 0.0)))
         .show(ctx, |ui| {
@@ -259,6 +262,7 @@ pub fn toolbar(ctx: &Context, title: &str, actions: impl FnOnce(&mut Ui)) -> Chr
                 });
             });
         });
+    crate::keyboard::register_rect(ctx, crate::keyboard::Zone::Toolbar, panel.response.rect);
     if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma)) {
         action = ChromeAction::Settings;
     }
@@ -268,7 +272,7 @@ pub fn toolbar(ctx: &Context, title: &str, actions: impl FnOnce(&mut Ui)) -> Chr
 /// Zone de contenu centrale : marge space-6 ; pour la page « une tâche », colonne centrée
 /// de largeur `content-max` au maximum. Défilement propre à la zone.
 pub fn content(ctx: &Context, single_task: bool, add: impl FnOnce(&mut Ui)) {
-    egui::CentralPanel::default()
+    let panel = egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(t::BG_WINDOW).inner_margin(margin(t::SPACE_6)))
         .show(ctx, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -288,6 +292,7 @@ pub fn content(ctx: &Context, single_task: bool, add: impl FnOnce(&mut Ui)) {
                 }
             });
         });
+    crate::keyboard::register_rect(ctx, crate::keyboard::Zone::Content, panel.response.rect);
 }
 
 /// Carte ou panneau : fond bg-panel, bordure, rayon radius-lg, padding space-4.

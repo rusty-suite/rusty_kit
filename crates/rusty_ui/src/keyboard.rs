@@ -30,6 +30,17 @@ const NUM_KEYS: [Key; 5] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num
 /// Durée d'affichage du contour et du badge (charte, 03).
 const BADGE_SECS: f64 = 1.0;
 
+/// Mémorise le rectangle d'une zone pour l'image en cours. Appelé par les composants
+/// communs (en-tête, menu, barre d'outils, contenu, barre d'état, notifications) : les
+/// applications n'ont rien à déclarer pour que le contour s'affiche.
+pub fn register_rect(ctx: &Context, zone: Zone, rect: Rect) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new(("rusty_ui::zone_rect", zone as usize)), rect));
+}
+
+fn registered_rect(ctx: &Context, zone: Zone) -> Option<Rect> {
+    ctx.data(|d| d.get_temp(egui::Id::new(("rusty_ui::zone_rect", zone as usize))))
+}
+
 /// État de la navigation par zones, gardé dans l'application.
 #[derive(Default)]
 pub struct Zones {
@@ -97,7 +108,7 @@ impl Zones {
         let kit = texts(ctx);
         if let Some(z) = self.active {
             if now - self.entered_at < BADGE_SECS {
-                if let Some(rect) = self.rects[z as usize] {
+                if let Some(rect) = self.rects[z as usize].or_else(|| registered_rect(ctx, z)) {
                     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("rusty_ui::zones")));
                     painter.rect_stroke(rect.shrink(1.0), radius(t::RADIUS_MD), Stroke::new(2.0, t::ACCENT_TEAL), StrokeKind::Inside);
                     let label = format!("{}  {}", z as usize + 1, kit.zones[z as usize]);
