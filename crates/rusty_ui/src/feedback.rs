@@ -137,7 +137,7 @@ impl Toasts {
         let start = self.items.len().saturating_sub(MAX_VISIBLE_TOASTS);
         let mut any_timer = false;
 
-        egui::Area::new(Id::new("rusty_ui::toasts"))
+        let area = egui::Area::new(Id::new("rusty_ui::toasts"))
             .anchor(Align2::RIGHT_BOTTOM, Vec2::new(-t::SPACE_4, -(t::STATUSBAR_HEIGHT + t::SPACE_4)))
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
@@ -205,6 +205,9 @@ impl Toasts {
                     ui.add_space(t::SPACE_2);
                 }
             });
+        if !self.items.is_empty() {
+            crate::keyboard::register_rect(ctx, crate::keyboard::Zone::Notifications, area.response.rect);
+        }
         self.items.retain(|t| !close.contains(&t.id));
         if any_timer {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));

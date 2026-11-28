@@ -8,6 +8,14 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.2.0] - 2026-11-28
+
+### Ajouté
+- `rusty_logo` : exemple `render_icons` qui génère les icônes PNG du logo officiel (point
+  teal) et du logo d'application (point blanc), de 16 à 1024 px, dans `docs/ressources/logo/png`.
+- `rusty_ui` : les composants communs déclarent leur zone clavier ; le contour et le badge
+  de la zone s'affichent avec Alt+1 à Alt+5 et F6 sans code dans les applications.
+
 ## [0.1.1] - 2026-11-28
 
 ### Corrigé
@@ -35,6 +43,7 @@ Première version.
   et retour arrière automatique.
 - Charte de la suite dans `docs/charte`.
 
-[Non publié]: https://github.com/rusty-suite/rusty_kit/compare/v0.1.1...HEAD
+[Non publié]: https://github.com/rusty-suite/rusty_kit/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/rusty-suite/rusty_kit/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/rusty-suite/rusty_kit/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/rusty-suite/rusty_kit/releases/tag/v0.1.0
