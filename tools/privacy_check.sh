@@ -24,10 +24,14 @@ if [ "${1:-}" = "--git" ]; then
   exit 0
 fi
 
-# Motifs à ne jamais trouver : nom du compte et dossier personnel (Windows et Unix).
+# Motifs à ne jamais trouver : nom du compte dans un chemin et dossier personnel.
+# Le nom seul n'est pas cherché : un nom court (« add », « max ») apparaît partout
+# dans un binaire ; c'est dans un chemin qu'il révèle le compte.
 user="${USERNAME:-${USER:-}}"
 patterns=()
-[ -n "$user" ] && patterns+=("$user")
+if [ -n "$user" ]; then
+  patterns+=("\\Users\\$user" "/Users/$user" "/home/$user")
+fi
 [ -n "${HOME:-}" ] && [ "$HOME" != "/" ] && patterns+=("$HOME")
 if command -v cygpath >/dev/null 2>&1 && [ -n "${USERPROFILE:-}" ]; then
   patterns+=("$(cygpath -w "$USERPROFILE")" "$(cygpath -m "$USERPROFILE")")
