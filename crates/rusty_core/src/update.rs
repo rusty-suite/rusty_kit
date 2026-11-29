@@ -78,6 +78,7 @@ fn agent(user_agent: &str, url: &str) -> ureq::Request {
 
 /// Cherche une version plus récente que `current` pour le dépôt `repo`.
 pub fn check(repo: &str, asset_base: &str, current: &str, user_agent: &str) -> Result<Option<Release>, UpdateError> {
+    // ureq suit les redirections : un dépôt renommé répond 301 vers /repositories/<id>.
     let url = format!("https://api.github.com/repos/rusty-suite/{repo}/releases/latest");
     let rel: GhRelease = agent(user_agent, &url)
         .set("Accept", "application/vnd.github+json")
@@ -85,24 +86,29 @@ pub fn check(repo: &str, asset_base: &str, current: &str, user_agent: &str) -> R
         .map_err(|e| UpdateError::Network(e.to_string()))?
         .into_json()
         .map_err(|e| UpdateError::Network(e.to_string()))?;
+    Ok(select_release(rel, asset_base, current))
+}
+
+/// Choisit la release à proposer (séparé de [`check`] pour être testable hors ligne).
+/// `None` : brouillon, pré-release, tag non SemVer, version pas plus récente, ou binaire
+/// de la plateforme / `SHA256SUMS` absent (on ne propose jamais une mise à jour inutilisable).
+fn select_release(rel: GhRelease, asset_base: &str, current: &str) -> Option<Release> {
     if rel.draft || rel.prerelease {
-        return Ok(None);
+        return None;
     }
-    let (Some(latest), Some(cur)) = (parse_version(&rel.tag_name), parse_version(current)) else {
-        return Ok(None);
-    };
+    let (latest, cur) = (parse_version(&rel.tag_name)?, parse_version(current)?);
     if latest <= cur {
-        return Ok(None);
+        return None;
     }
     let name = asset_name(asset_base);
-    let asset = rel.assets.iter().find(|a| a.name == name && a.size > 0).ok_or(UpdateError::NoAsset)?;
-    let sums = rel.assets.iter().find(|a| a.name == "SHA256SUMS").ok_or(UpdateError::NoAsset)?;
-    Ok(Some(Release {
+    let asset = rel.assets.iter().find(|a| a.name == name && a.size > 0)?;
+    let sums = rel.assets.iter().find(|a| a.name == "SHA256SUMS")?;
+    Some(Release {
         version: rel.tag_name.trim_start_matches('v').to_owned(),
         asset_url: asset.browser_download_url.clone(),
         asset_name: name,
         sums_url: sums.browser_download_url.clone(),
-    }))
+    })
 }
 
 fn download(url: &str, user_agent: &str) -> Result<Vec<u8>, UpdateError> {
@@ -267,6 +273,46 @@ mod tests {
         assert_eq!(parse_version("1.2"), Some((1, 2, 0)));
         assert_eq!(parse_version("Win_&_Linux"), None);
         assert!(parse_version("v0.10.0") > parse_version("v0.9.9"));
+    }
+
+    fn gh(json: &str) -> GhRelease {
+        serde_json::from_str(json).unwrap()
+    }
+
+    fn sample(tag: &str, draft: bool, pre: bool, with_bin: bool) -> GhRelease {
+        let name = asset_name("rusty_x");
+        let bin = if with_bin { format!(r#"{{"name":"{name}","browser_download_url":"https://h/bin","size":10}},"#) } else { String::new() };
+        gh(&format!(
+            r#"{{"tag_name":"{tag}","draft":{draft},"prerelease":{pre},"assets":[{bin}{{"name":"SHA256SUMS","browser_download_url":"https://h/sums","size":5}}]}}"#
+        ))
+    }
+
+    #[test]
+    fn release_selection() {
+        let r = select_release(sample("v0.4.0", false, false, true), "rusty_x", "0.3.9").unwrap();
+        assert_eq!((r.version.as_str(), r.asset_url.as_str(), r.sums_url.as_str()), ("0.4.0", "https://h/bin", "https://h/sums"));
+        assert!(select_release(sample("v0.3.9", false, false, true), "rusty_x", "0.3.9").is_none()); // identique
+        assert!(select_release(sample("v0.3.0", false, false, true), "rusty_x", "0.3.9").is_none()); // plus ancienne
+        assert!(select_release(sample("v0.10.0", false, false, true), "rusty_x", "0.9.0").is_some()); // comparaison numérique
+        assert!(select_release(sample("v0.4.0", true, false, true), "rusty_x", "0.3.9").is_none());
+        assert!(select_release(sample("v0.4.0", false, true, true), "rusty_x", "0.3.9").is_none());
+        assert!(select_release(sample("v0.4.0", false, false, false), "rusty_x", "0.3.9").is_none()); // pas de binaire
+        assert!(select_release(sample("nightly", false, false, true), "rusty_x", "0.3.9").is_none());
+    }
+
+    #[test]
+    fn asset_names_follow_convention() {
+        let n = asset_name("rusty_bssh");
+        assert!(n == "rusty_bssh.exe" || n == "rusty_bssh-linux-x86_64");
+    }
+
+    #[test]
+    fn checksum_accepts_binary_marker_and_crlf() {
+        let data = b"abc";
+        let sum = hex(&Sha256::digest(data));
+        let sums = format!("{sum} *app.exe
+");
+        assert!(verify_sha256(data, &sums, "app.exe"));
     }
 
     #[test]
