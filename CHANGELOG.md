@@ -8,6 +8,8 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.5.0] - 2026-11-29
+
 ### Ajouté
 - `update::check_throttled`, `update::check_now`, `UpdateStatus` (dont `RateLimited`),
   `update::latest_tag` (avec cache de processus) et `update::asset_url` : résolution de la
@@ -19,7 +21,7 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ### Modifié
 - `update::check` n'appelle plus l'API GitHub (repli unique par lancement seulement) ; la sonde
-  réseau de `net` vise github.com. `FINAL_HOLD_SECS` passe de 1,5 s à 1 s.
+  réseau de `net` vise github.com.
 
 ## [0.4.0] - 2026-11-29
 
