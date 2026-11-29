@@ -8,6 +8,10 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Ajouté
+- `Logo::showing` et `FINAL_HOLD_SECS` (1,5 s) : un chargement temporaire reste visible avec
+  son statut final (point vert ou rouge) avant de disparaître (charte, 04).
+
 ## [0.4.0] - 2026-11-29
 
 ### Ajouté
