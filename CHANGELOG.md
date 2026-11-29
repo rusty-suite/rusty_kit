@@ -8,6 +8,12 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.3.4] - 2026-11-29
+
+### Corrigé
+- `path_field` : en mode édition, le focus n'est plus redemandé à chaque image ; il est
+  de nouveau possible de cliquer dans un autre champ (ex. « Nom dans l'adresse »).
+
 ## [0.3.3] - 2026-11-28
 
 ### Corrigé
