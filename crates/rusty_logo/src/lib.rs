@@ -110,6 +110,10 @@ impl Status {
     }
 }
 
+/// Durée pendant laquelle un chargement temporaire reste visible avec son statut final
+/// (point vert ou rouge) avant de disparaître (charte, 04 : 1,5 s, entre 1 et 2 s).
+pub const FINAL_HOLD_SECS: f64 = 1.5;
+
 /// État d'un logo animé. Une instance par logo affiché.
 ///
 /// Les temps sont en secondes, sur la même horloge que l'interface (`ui.input(|i| i.time)` dans egui).
@@ -193,6 +197,19 @@ impl Logo {
     pub fn tick(&mut self, now: f64) {
         if self.status == Status::Success && now - self.status_t0 >= self.success_hold {
             self.set_status(Status::Idle, now);
+        }
+    }
+
+    /// Un chargement temporaire (bouton, zone, logo de 16 px à côté d'un texte) doit-il
+    /// encore être affiché ? Vrai pendant le traitement, puis pendant [`FINAL_HOLD_SECS`]
+    /// après la fin : sans ce délai, l'animation disparaissait au moment même où le point
+    /// passait au vert ou au rouge, et on ne voyait jamais le résultat (charte, 04).
+    /// Usage : `if logo.showing(now) { rusty_logo::ui::logo(ui, &mut logo, 16.0); }`.
+    pub fn showing(&self, now: f64) -> bool {
+        match self.status {
+            Status::Working => true,
+            Status::Success | Status::Error => now - self.status_t0 < FINAL_HOLD_SECS,
+            Status::Idle => false,
         }
     }
 
