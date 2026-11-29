@@ -330,6 +330,17 @@ pub fn setting_row(ui: &mut Ui, label: &str, help: Option<&str>, control: impl F
     });
 }
 
+/// Ligne de réglage « Rechercher les mises à jour » (slider On/Off). Retourne `true` si la
+/// valeur a changé (l'application sauvegarde alors ses réglages). Libellés : clés
+/// `kit.check_updates`, `kit.check_updates_help`, `kit.update_on`, `kit.update_off`.
+pub fn update_toggle_row(ui: &mut Ui, enabled: &mut bool, label: &str, help: &str, on: &str, off: &str) -> bool {
+    let before = *enabled;
+    setting_row(ui, label, Some(help), |ui| {
+        crate::widgets::slider2(ui, enabled, if before { on } else { off });
+    });
+    *enabled != before
+}
+
 /// Séparateur fin `border` entre deux lignes de réglage.
 pub fn row_separator(ui: &mut Ui) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
