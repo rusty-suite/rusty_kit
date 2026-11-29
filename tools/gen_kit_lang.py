@@ -68,6 +68,9 @@ KIT = [
     ("update_restored", "Previous version restored", "Version précédente restaurée", "Vorherige Version wiederhergestellt", "Versione precedente ripristinata"),
     ("update_restored_text", "The new version did not start correctly. Version {version} has been restored.", "La nouvelle version n'a pas démarré correctement. La version {version} a été restaurée.", "Die neue Version ist nicht korrekt gestartet. Version {version} wurde wiederhergestellt.", "La nuova versione non si è avviata correttamente. È stata ripristinata la versione {version}."),
     ("update_checksum", "The downloaded file is damaged (SHA-256 mismatch).", "Le fichier téléchargé est endommagé (SHA-256 différent).", "Die heruntergeladene Datei ist beschädigt (SHA-256 stimmt nicht).", "Il file scaricato è danneggiato (SHA-256 non corrispondente)."),
+    ("update_rate_limited", "GitHub is limiting requests. The update check is paused, try again later.", "GitHub limite les requêtes. La recherche de mise à jour est suspendue, réessayez plus tard.", "GitHub begrenzt die Anfragen. Die Updatesuche ist pausiert, bitte später erneut versuchen.", "GitHub sta limitando le richieste. La ricerca di aggiornamenti è sospesa, riprova più tardi."),
+    ("update_check_now", "Check now", "Vérifier maintenant", "Jetzt prüfen", "Controlla ora"),
+    ("update_up_to_date", "You are up to date.", "Vous êtes à jour.", "Sie sind auf dem neuesten Stand.", "Sei aggiornato."),
     ("open_log", "Log", "Journal", "Protokoll", "Registro"),
     ("retry", "Retry", "Réessayer", "Erneut versuchen", "Riprova"),
 ]

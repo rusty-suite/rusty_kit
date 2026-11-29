@@ -9,8 +9,17 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 ## [Non publié]
 
 ### Ajouté
-- `Logo::showing` et `FINAL_HOLD_SECS` (1,5 s) : un chargement temporaire reste visible avec
+- `update::check_throttled`, `update::check_now`, `UpdateStatus` (dont `RateLimited`),
+  `update::latest_tag` (avec cache de processus) et `update::asset_url` : résolution de la
+  dernière release par la redirection web de github.com, sans api.github.com (limité à
+  60 requêtes/h). Une vérification automatique par 24 h au maximum, pause de 6 h après un
+  HTTP 403/429. Clés de langue `kit.update_rate_limited`, `kit.update_check_now`, `kit.update_up_to_date`.
+- `Logo::showing` et `FINAL_HOLD_SECS` (1 s) : un chargement temporaire reste visible avec
   son statut final (point vert ou rouge) avant de disparaître (charte, 04).
+
+### Modifié
+- `update::check` n'appelle plus l'API GitHub (repli unique par lancement seulement) ; la sonde
+  réseau de `net` vise github.com. `FINAL_HOLD_SECS` passe de 1,5 s à 1 s.
 
 ## [0.4.0] - 2026-11-29
 

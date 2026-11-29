@@ -423,7 +423,7 @@ mod tests {
         assert!(!logo.showing(10.0 + crate::FINAL_HOLD_SECS + 0.01));
         logo.start(20.0);
         logo.finish(false, 21.0);
-        assert!(logo.showing(22.0));
+        assert!(logo.showing(21.5));
     }
 
     #[test]

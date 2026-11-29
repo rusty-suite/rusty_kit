@@ -4,8 +4,8 @@
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 
-/// Adresse sondée : l'API GitHub, d'où viennent les langues et les mises à jour.
-const PROBE_URL: &str = "https://api.github.com";
+/// Adresse sondée : le site github.com (pas l'API, limitée à 60 requêtes/h).
+const PROBE_URL: &str = "https://github.com";
 
 /// `true` si GitHub répond (requête HEAD, 5 s au plus). Bloquant.
 pub fn is_online(user_agent: &str) -> bool {
