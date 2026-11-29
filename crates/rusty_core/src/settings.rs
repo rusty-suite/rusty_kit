@@ -33,10 +33,32 @@ pub fn settings_path(data_dir: &Path) -> PathBuf {
 
 /// Lit les réglages ; valeurs par défaut si le fichier manque ou est invalide.
 pub fn load<T: DeserializeOwned + Default>(data_dir: &Path) -> T {
-    std::fs::read_to_string(settings_path(data_dir))
-        .ok()
-        .and_then(|text| toml::from_str(&text).ok())
-        .unwrap_or_default()
+    let path = settings_path(data_dir);
+    let Ok(text) = std::fs::read_to_string(&path) else { return T::default() };
+    match toml::from_str(&text) {
+        Ok(settings) => settings,
+        Err(e) => {
+            // Fichier illisible : on garde une copie avant que la prochaine sauvegarde
+            // n'écrase les réglages de l'utilisateur par les valeurs par défaut.
+            let backup = backup_path(&path);
+            match std::fs::copy(&path, &backup) {
+                Ok(_) => log::warn!("Réglages illisibles ({e}) : copie conservée dans {}", backup.display()),
+                Err(err) => log::warn!("Réglages illisibles ({e}), copie impossible : {err}"),
+            }
+            T::default()
+        }
+    }
+}
+
+/// `settings.toml` → `settings.toml.bak-<horodatage>` (une copie par incident, jamais écrasée).
+fn backup_path(path: &Path) -> std::path::PathBuf {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".bak-{stamp}"));
+    path.with_file_name(name)
 }
 
 /// Écrit les réglages (écriture dans un fichier temporaire puis renommage, pour ne jamais
@@ -62,6 +84,19 @@ mod tests {
         let s = CommonSettings { language: "CH_de".into(), sidebar_collapsed: true, check_updates: false };
         save(&dir, &s).unwrap();
         assert_eq!(load::<CommonSettings>(&dir), s);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn unreadable_settings_are_backed_up() {
+        let dir = std::env::temp_dir().join(format!("rusty_core_settings_bak_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(settings_path(&dir), "language = [pas du toml").unwrap();
+        let s: CommonSettings = load(&dir);
+        assert_eq!(s, CommonSettings::default());
+        let backups = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".bak-")).count();
+        assert_eq!(backups, 1, "le fichier illisible doit être copié avant tout écrasement");
         let _ = std::fs::remove_dir_all(dir);
     }
 }
