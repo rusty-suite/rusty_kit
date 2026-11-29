@@ -55,6 +55,10 @@ KIT = [
     ("about_repository", "Repository", "Dépôt", "Repository", "Repository"),
     ("about_authors", "Authors", "Auteurs", "Autoren", "Autori"),
     # Mise à jour (charte, 06)
+    ("check_updates", "Check for updates", "Rechercher les mises à jour", "Nach Aktualisierungen suchen", "Cerca aggiornamenti"),
+    ("check_updates_help", "Checks for a new version at startup (no data is sent beyond the request to GitHub).", "Vérifie au démarrage si une nouvelle version existe (seule la requête vers GitHub est envoyée).", "Prüft beim Start, ob eine neue Version existiert (nur die Anfrage an GitHub wird gesendet).", "Controlla all'avvio se esiste una nuova versione (viene inviata solo la richiesta a GitHub)."),
+    ("update_on", "On", "Activé", "Ein", "Attivo"),
+    ("update_off", "Off", "Désactivé", "Aus", "Disattivato"),
     ("update_title", "Update", "Mise à jour", "Aktualisierung", "Aggiornamento"),
     ("update_text", "Version {version} is available. The current version is kept as a backup and restored automatically if the new one fails to start.", "La version {version} est disponible. La version actuelle est conservée en sauvegarde et restaurée automatiquement si la nouvelle ne démarre pas.", "Version {version} ist verfügbar. Die aktuelle Version wird gesichert und automatisch wiederhergestellt, falls die neue nicht startet.", "La versione {version} è disponibile. La versione attuale viene conservata come backup e ripristinata automaticamente se la nuova non si avvia."),
     ("update_install", "Install and restart", "Installer et redémarrer", "Installieren und neu starten", "Installa e riavvia"),

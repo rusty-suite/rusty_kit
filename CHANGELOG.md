@@ -8,6 +8,19 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.4.0] - 2026-11-29
+
+### Ajouté
+- `rusty_ui::update_toggle_row` : réglage « Rechercher les mises à jour » prêt à poser dans
+  la fenêtre Paramètres, avec ses textes dans les 7 langues du kit.
+- `tools/icon_render` : rendu des icônes d'application (PNG 16 à 512 px, ICO, planche
+  d'aperçu), voir la charte section 10.
+- Tests hors ligne de la mise à jour : choix de la release, noms des fichiers, `SHA256SUMS`.
+
+### Corrigé
+- Après une mise à jour, la nouvelle version relancée se prenait pour une deuxième
+  instance et se fermait : elle attend maintenant la fermeture de l'ancienne (5 s au plus).
+
 ## [0.3.4] - 2026-11-29
 
 ### Corrigé

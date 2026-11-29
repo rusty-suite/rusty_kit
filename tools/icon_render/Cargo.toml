@@ -1,0 +1,13 @@
+[package]
+name = "icon_render"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Rendu des icônes d'application Rusty Suite : SVG -> PNG (16 à 512 px) + ICO."
+
+# Outil autonome, hors du workspace du kit (il ne doit pas alourdir les applications).
+[workspace]
+
+[dependencies]
+resvg = "0.44"
+ico = "0.3"
