@@ -8,6 +8,12 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.5.1] - 2026-11-30
+
+### Corrigé
+- `settings::load` : un `settings.toml` illisible est copié en `settings.toml.bak-<horodatage>`
+  avant d'être remplacé par les valeurs par défaut (les réglages n'étaient pas récupérables).
+
 ## [0.5.0] - 2026-11-29
 
 ### Ajouté
