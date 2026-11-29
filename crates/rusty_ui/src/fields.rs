@@ -200,7 +200,11 @@ pub fn path_field(ui: &mut Ui, id_salt: impl std::hash::Hash, path: &mut String,
             let r = field_frame(ui, Some(t::ACCENT_TEAL), false, |ui| {
                 ui.add(egui::TextEdit::singleline(&mut buffer).font(Text::Mono.font()).frame(false).desired_width(width - 2.0 * t::SPACE_2))
             });
-            r.request_focus();
+            // Le focus n'est demandé qu'au premier affichage de l'édition : le redemander à
+            // chaque image empêchait de cliquer dans un autre champ (le focus revenait ici).
+            if ui.ctx().data_mut(|d| d.remove_temp::<bool>(id.with("focus"))).is_some() {
+                r.request_focus();
+            }
             let (enter, esc) = ui.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
             if esc {
                 ui.ctx().data_mut(|d| d.remove::<String>(id.with("edit")));
@@ -232,7 +236,10 @@ pub fn path_field(ui: &mut Ui, id_salt: impl std::hash::Hash, path: &mut String,
             if response.double_clicked() || ctrl_c {
                 copy_with_feedback(ui, id, path);
             } else if long_press || f2 {
-                ui.ctx().data_mut(|d| d.insert_temp(id.with("edit"), path.clone()));
+                ui.ctx().data_mut(|d| {
+                    d.insert_temp(id.with("edit"), path.clone());
+                    d.insert_temp(id.with("focus"), true);
+                });
             }
             if response.is_pointer_button_down_on() {
                 ui.ctx().request_repaint();
