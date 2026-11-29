@@ -111,8 +111,8 @@ impl Status {
 }
 
 /// Durée pendant laquelle un chargement temporaire reste visible avec son statut final
-/// (point vert ou rouge) avant de disparaître (charte, 04 : 1,5 s, entre 1 et 2 s).
-pub const FINAL_HOLD_SECS: f64 = 1.5;
+/// (point vert ou rouge) avant de disparaître (charte, 04 : 1 s).
+pub const FINAL_HOLD_SECS: f64 = 1.0;
 
 /// État d'un logo animé. Une instance par logo affiché.
 ///
