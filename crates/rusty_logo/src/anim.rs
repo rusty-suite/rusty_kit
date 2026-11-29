@@ -413,6 +413,20 @@ mod tests {
     }
 
     #[test]
+    fn temporary_loader_stays_visible_with_final_status() {
+        let mut logo = Logo::new(LogoAnim::Orbit);
+        assert!(!logo.showing(0.0));
+        logo.start(1.0);
+        assert!(logo.showing(5.0));
+        logo.finish(true, 10.0);
+        assert!(logo.showing(10.0 + crate::FINAL_HOLD_SECS - 0.1), "le point vert doit rester visible");
+        assert!(!logo.showing(10.0 + crate::FINAL_HOLD_SECS + 0.01));
+        logo.start(20.0);
+        logo.finish(false, 21.0);
+        assert!(logo.showing(21.5));
+    }
+
+    #[test]
     fn working_dot_is_yellow_and_success_returns_to_idle() {
         let mut logo = Logo::new(LogoAnim::Static);
         logo.start(0.0);

@@ -1,6 +1,8 @@
 //! Mise à jour automatique avec retour arrière (charte, 06).
 //!
-//! 1. [`check`] lit la dernière release GitHub (`rusty-suite/<dépôt>`) et compare les versions.
+//! 1. [`check_throttled`] / [`check_now`] lisent la dernière release GitHub (`rusty-suite/<dépôt>`)
+//!    par la redirection web `github.com/.../releases/latest` (jamais api.github.com, limité à
+//!    60 requêtes/h), au plus une fois par 24 h, et comparent les versions.
 //! 2. [`install`] télécharge le binaire de la plateforme et `SHA256SUMS`, vérifie le SHA-256,
 //!    garde l'ancienne version en sauvegarde, remplace l'exécutable et écrit le marqueur
 //!    « mise à jour en attente ».
@@ -14,13 +16,29 @@
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 /// Nom des fichiers publiés (convention de la suite) : `<base>.exe`, `<base>-linux-x86_64`.
 pub fn asset_name(base: &str) -> String {
     if cfg!(windows) { format!("{base}.exe") } else { format!("{base}-linux-x86_64") }
 }
+
+/// Organisation GitHub qui héberge les dépôts de la suite.
+pub const ORG: &str = "rusty-suite";
+
+/// Délai minimal entre deux vérifications automatiques (charte, 09).
+pub const CHECK_INTERVAL_SECS: u64 = 24 * 3600;
+
+/// Pause après une réponse « trop de requêtes » (403/429) : aucune requête avant son terme,
+/// même sur demande manuelle, pour ne jamais entrer dans une boucle de relances.
+pub const RATE_LIMIT_BACKOFF_SECS: u64 = 6 * 3600;
+
+/// Nombre maximal de redirections suivies à la main (renommage de dépôt + tag).
+const MAX_HOPS: usize = 4;
 
 /// Release disponible, plus récente que la version en cours.
 #[derive(Clone, Debug)]
@@ -32,9 +50,13 @@ pub struct Release {
 }
 
 /// Erreur de mise à jour, traduite par l'application (clés `kit.update_*`).
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdateError {
     Network(String),
+    /// GitHub limite les requêtes (HTTP 403/429) : ne pas réessayer avant la fin de la pause.
+    RateLimited,
+    /// Le dépôt n'a aucune release publiée.
+    NoRelease,
     NoAsset,
     Checksum,
     Io(String),
@@ -44,6 +66,8 @@ impl std::fmt::Display for UpdateError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             UpdateError::Network(e) => write!(f, "network: {e}"),
+            UpdateError::RateLimited => write!(f, "rate limited by GitHub"),
+            UpdateError::NoRelease => write!(f, "no release published"),
             UpdateError::NoAsset => write!(f, "no binary for this platform"),
             UpdateError::Checksum => write!(f, "SHA-256 mismatch"),
             UpdateError::Io(e) => write!(f, "io: {e}"),
@@ -51,19 +75,22 @@ impl std::fmt::Display for UpdateError {
     }
 }
 
+/// Résultat d'une vérification pilotée par [`check_throttled`], affichable sans bloquer l'interface.
+#[derive(Clone, Debug)]
+pub enum UpdateStatus {
+    /// Version à jour (ou aucune release exploitable).
+    UpToDate,
+    Available(Release),
+    /// Limite GitHub atteinte : afficher `kit.update_rate_limited`, ne rien relancer.
+    RateLimited,
+    /// Échec réseau ordinaire : discret, la vérification sera retentée au prochain lancement.
+    Failed(String),
+}
+
+/// Réponse minimale de l'API, utilisée seulement par le repli (une fois par lancement).
 #[derive(Deserialize)]
 struct GhRelease {
     tag_name: String,
-    draft: bool,
-    prerelease: bool,
-    assets: Vec<GhAsset>,
-}
-
-#[derive(Deserialize)]
-struct GhAsset {
-    name: String,
-    browser_download_url: String,
-    size: u64,
 }
 
 /// « v1.2.3 » ou « 1.2.3 » → (1, 2, 3) ; `None` pour un tag non SemVer (ex. ancien tag).
@@ -76,39 +103,273 @@ fn agent(user_agent: &str, url: &str) -> ureq::Request {
     ureq::get(url).set("User-Agent", user_agent).timeout(Duration::from_secs(30))
 }
 
-/// Cherche une version plus récente que `current` pour le dépôt `repo`.
-pub fn check(repo: &str, asset_base: &str, current: &str, user_agent: &str) -> Result<Option<Release>, UpdateError> {
-    // ureq suit les redirections : un dépôt renommé répond 301 vers /repositories/<id>.
-    let url = format!("https://api.github.com/repos/rusty-suite/{repo}/releases/latest");
+// ---------------------------------------------------------------------------------------------
+// Résolution par le web (sans api.github.com : pas de limite de 60 requêtes/h)
+// ---------------------------------------------------------------------------------------------
+
+/// URL de la page « dernière release » : GitHub répond par une redirection vers le tag.
+fn latest_url(owner: &str, repo: &str) -> String {
+    format!("https://github.com/{owner}/{repo}/releases/latest")
+}
+
+/// URL de téléchargement d'un fichier de release (binaire ou `SHA256SUMS`), sans API.
+pub fn asset_url(owner: &str, repo: &str, tag: &str, asset: &str) -> String {
+    format!("https://github.com/{owner}/{repo}/releases/download/{tag}/{asset}")
+}
+
+/// Extrait le tag d'un en-tête `Location` (`.../releases/tag/vX.Y.Z`, éventuellement avec requête).
+pub fn tag_from_location(location: &str) -> Option<String> {
+    let rest = location.split("/releases/tag/").nth(1)?;
+    let tag = rest.split(['?', '#', '/']).next()?.trim();
+    (!tag.is_empty()).then(|| tag.to_owned())
+}
+
+/// Code HTTP → erreur « limite atteinte » (GitHub répond 429, parfois 403) ; pur, donc testable.
+fn rate_limit_status(code: u16) -> Option<UpdateError> {
+    matches!(code, 403 | 429).then_some(UpdateError::RateLimited)
+}
+
+fn map_http_error(e: ureq::Error) -> UpdateError {
+    match e {
+        ureq::Error::Status(code, _) => {
+            rate_limit_status(code).unwrap_or_else(|| if code == 404 { UpdateError::NoRelease } else { UpdateError::Network(format!("HTTP {code}")) })
+        }
+        other => UpdateError::Network(other.to_string()),
+    }
+}
+
+/// Requête sans suivi des redirections : renvoie (code, `Location`).
+fn request_no_follow(method: &str, url: &str, user_agent: &str) -> Result<(u16, Option<String>), UpdateError> {
+    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(30)).build();
+    match agent.request(method, url).set("User-Agent", user_agent).call() {
+        Ok(r) => Ok((r.status(), r.header("Location").map(str::to_owned))),
+        // Selon la version d'ureq, un 3xx non suivi peut arriver comme erreur de statut.
+        Err(ureq::Error::Status(code, r)) if (300..400).contains(&code) => Ok((code, r.header("Location").map(str::to_owned))),
+        Err(e) => Err(map_http_error(e)),
+    }
+}
+
+/// Rend absolue une cible de redirection, en refusant tout autre hôte que github.com.
+fn resolve_location(loc: &str) -> Option<String> {
+    if loc.starts_with('/') {
+        Some(format!("https://github.com{loc}"))
+    } else if loc.starts_with("https://github.com/") {
+        Some(loc.to_owned())
+    } else {
+        None
+    }
+}
+
+/// Lit le dernier tag par la redirection web (une requête, deux en cas de dépôt renommé).
+fn latest_tag_web(owner: &str, repo: &str, user_agent: &str) -> Result<String, UpdateError> {
+    let mut url = latest_url(owner, repo);
+    for _ in 0..MAX_HOPS {
+        let (code, loc) = request_no_follow("GET", &url, user_agent)?;
+        let Some(loc) = loc.filter(|_| (300..400).contains(&code)) else {
+            return Err(UpdateError::NoRelease);
+        };
+        if let Some(tag) = tag_from_location(&loc) {
+            return Ok(tag);
+        }
+        // Dépôt renommé (301 vers le nouveau nom) : on suit, mais seulement sur github.com.
+        url = resolve_location(&loc).ok_or_else(|| UpdateError::Network("unexpected redirect".into()))?;
+    }
+    Err(UpdateError::NoRelease)
+}
+
+/// Repli unique : l'API, seulement si la méthode web a échoué pour une raison réseau.
+/// Jamais après une limitation (l'API serait limitée aussi) et au plus une fois par lancement.
+fn latest_tag_api_once(owner: &str, repo: &str, user_agent: &str) -> Result<String, UpdateError> {
+    static USED: AtomicBool = AtomicBool::new(false);
+    if USED.swap(true, Ordering::SeqCst) {
+        return Err(UpdateError::Network("API fallback already used".into()));
+    }
+    log::warn!("Résolution web impossible pour {repo} : repli unique sur l'API GitHub");
+    let url = format!("https://api.github.com/repos/{owner}/{repo}/releases/latest");
     let rel: GhRelease = agent(user_agent, &url)
         .set("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|e| UpdateError::Network(e.to_string()))?
+        .map_err(map_http_error)?
         .into_json()
         .map_err(|e| UpdateError::Network(e.to_string()))?;
-    Ok(select_release(rel, asset_base, current))
+    Ok(rel.tag_name)
 }
 
-/// Choisit la release à proposer (séparé de [`check`] pour être testable hors ligne).
-/// `None` : brouillon, pré-release, tag non SemVer, version pas plus récente, ou binaire
-/// de la plateforme / `SHA256SUMS` absent (on ne propose jamais une mise à jour inutilisable).
-fn select_release(rel: GhRelease, asset_base: &str, current: &str) -> Option<Release> {
-    if rel.draft || rel.prerelease {
-        return None;
+type TagCache = Mutex<HashMap<String, Result<String, UpdateError>>>;
+
+fn tag_cache() -> &'static TagCache {
+    static CACHE: OnceLock<TagCache> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+fn resolve_tag(owner: &str, repo: &str, user_agent: &str) -> Result<String, UpdateError> {
+    let result = match latest_tag_web(owner, repo, user_agent) {
+        Err(UpdateError::Network(e)) => {
+            log::warn!("Redirection GitHub illisible pour {repo} : {e}");
+            latest_tag_api_once(owner, repo, user_agent)
+        }
+        other => other,
+    };
+    if result == Err(UpdateError::RateLimited) {
+        log::warn!("GitHub limite les requêtes (HTTP 403/429) : vérification suspendue, aucune relance");
     }
-    let (latest, cur) = (parse_version(&rel.tag_name)?, parse_version(current)?);
+    tag_cache().lock().unwrap().insert(format!("{owner}/{repo}"), result.clone());
+    result
+}
+
+/// Dernier tag publié (`vX.Y.Z`) d'un dépôt, sans api.github.com. Mis en cache pour le
+/// processus, succès comme échecs : plusieurs appels pour un même dépôt = une seule requête.
+pub fn latest_tag(owner: &str, repo: &str, user_agent: &str) -> Result<String, UpdateError> {
+    if let Some(hit) = tag_cache().lock().unwrap().get(&format!("{owner}/{repo}")) {
+        return hit.clone();
+    }
+    resolve_tag(owner, repo, user_agent)
+}
+
+/// Comme [`latest_tag`] mais ignore le cache : réservé à l'action manuelle « Vérifier maintenant ».
+pub fn latest_tag_fresh(owner: &str, repo: &str, user_agent: &str) -> Result<String, UpdateError> {
+    resolve_tag(owner, repo, user_agent)
+}
+
+/// Construit la release à proposer depuis un tag (séparé pour être testable hors ligne).
+/// `None` : tag non SemVer ou version pas plus récente que `current`. Les brouillons et
+/// pré-releases n'apparaissent jamais : `/releases/latest` ne les renvoie pas.
+fn release_from_tag(tag: &str, repo: &str, asset_base: &str, current: &str) -> Option<Release> {
+    let (latest, cur) = (parse_version(tag)?, parse_version(current)?);
     if latest <= cur {
         return None;
     }
     let name = asset_name(asset_base);
-    let asset = rel.assets.iter().find(|a| a.name == name && a.size > 0)?;
-    let sums = rel.assets.iter().find(|a| a.name == "SHA256SUMS")?;
     Some(Release {
-        version: rel.tag_name.trim_start_matches('v').to_owned(),
-        asset_url: asset.browser_download_url.clone(),
+        version: tag.trim_start_matches('v').to_owned(),
+        asset_url: asset_url(ORG, repo, tag, &name),
         asset_name: name,
-        sums_url: sums.browser_download_url.clone(),
+        sums_url: asset_url(ORG, repo, tag, "SHA256SUMS"),
     })
+}
+
+/// Vérifie qu'un fichier de release existe (HEAD : le web répond 302 vers le CDN, 404 sinon).
+/// On ne propose jamais une mise à jour dont le binaire ou `SHA256SUMS` manque.
+fn asset_exists(url: &str, user_agent: &str) -> Result<bool, UpdateError> {
+    match request_no_follow("HEAD", url, user_agent) {
+        Ok((code, _)) => Ok(code < 400),
+        Err(UpdateError::NoRelease) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// Cherche une version plus récente que `current` pour le dépôt `repo` (sans throttle :
+/// préférer [`check_throttled`] dans les applications).
+pub fn check(repo: &str, asset_base: &str, current: &str, user_agent: &str) -> Result<Option<Release>, UpdateError> {
+    let tag = match latest_tag(ORG, repo, user_agent) {
+        Ok(t) => t,
+        Err(UpdateError::NoRelease) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    release_if_assets(&tag, repo, asset_base, current, user_agent)
+}
+
+/// Release à proposer si le tag est plus récent et si ses fichiers existent réellement.
+fn release_if_assets(tag: &str, repo: &str, asset_base: &str, current: &str, user_agent: &str) -> Result<Option<Release>, UpdateError> {
+    let Some(rel) = release_from_tag(tag, repo, asset_base, current) else { return Ok(None) };
+    if asset_exists(&rel.asset_url, user_agent)? && asset_exists(&rel.sums_url, user_agent)? {
+        Ok(Some(rel))
+    } else {
+        Ok(None)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fréquence des vérifications (au plus une par 24 h, pause après une limitation)
+// ---------------------------------------------------------------------------------------------
+
+/// État persistant des vérifications, dans `<données>/update/check.toml`.
+#[derive(Serialize, Deserialize, Default, Debug, PartialEq, Eq)]
+#[serde(default)]
+struct CheckState {
+    /// Dernière vérification réussie (secondes Unix).
+    last_ok: u64,
+    /// Aucune requête avant cet instant (secondes Unix) : pause après une limitation.
+    blocked_until: u64,
+    /// Dernier tag vu : permet de re-proposer la mise à jour sans réseau pendant le délai de 24 h.
+    latest_tag: String,
+}
+
+/// Décision de vérifier maintenant (pure). `force` : demande manuelle, qui ignore le délai de
+/// 24 h mais jamais la pause après limitation.
+fn should_check(state: &CheckState, now: u64, force: bool) -> bool {
+    if now < state.blocked_until {
+        return false;
+    }
+    force || now.saturating_sub(state.last_ok) >= CHECK_INTERVAL_SECS
+}
+
+fn state_path(data_dir: &Path) -> PathBuf {
+    update_dir(data_dir).join("check.toml")
+}
+
+fn load_state(data_dir: &Path) -> CheckState {
+    std::fs::read_to_string(state_path(data_dir)).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default()
+}
+
+fn save_state(data_dir: &Path, state: &CheckState) {
+    let _ = std::fs::create_dir_all(update_dir(data_dir));
+    let _ = std::fs::write(state_path(data_dir), toml::to_string(state).unwrap_or_default());
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Erreur → statut affichable (pur) ; `NoRelease` et `NoAsset` ne sont pas des échecs.
+fn status_from_error(e: UpdateError) -> UpdateStatus {
+    match e {
+        UpdateError::RateLimited => UpdateStatus::RateLimited,
+        UpdateError::NoRelease | UpdateError::NoAsset => UpdateStatus::UpToDate,
+        other => UpdateStatus::Failed(other.to_string()),
+    }
+}
+
+fn check_with(data_dir: &Path, repo: &str, asset_base: &str, current: &str, user_agent: &str, force: bool) -> UpdateStatus {
+    let now = now_secs();
+    let mut state = load_state(data_dir);
+    if now < state.blocked_until {
+        return UpdateStatus::RateLimited;
+    }
+    if !should_check(&state, now, force) {
+        // Délai de 24 h non écoulé : aucune requête, on rejoue le dernier résultat connu.
+        return release_from_tag(&state.latest_tag, repo, asset_base, current).map_or(UpdateStatus::UpToDate, UpdateStatus::Available);
+    }
+    let tag = if force { latest_tag_fresh(ORG, repo, user_agent) } else { latest_tag(ORG, repo, user_agent) };
+    let outcome = tag.and_then(|tag| {
+        state.last_ok = now;
+        state.latest_tag = tag.clone();
+        release_if_assets(&tag, repo, asset_base, current, user_agent)
+    });
+    match outcome {
+        Ok(rel) => {
+            save_state(data_dir, &state);
+            rel.map_or(UpdateStatus::UpToDate, UpdateStatus::Available)
+        }
+        Err(e) => {
+            if e == UpdateError::RateLimited {
+                state.blocked_until = now + RATE_LIMIT_BACKOFF_SECS;
+                save_state(data_dir, &state);
+            }
+            status_from_error(e)
+        }
+    }
+}
+
+/// Vérification automatique (au démarrage) : au plus une fois par 24 h, pause après limitation.
+/// Bloquant : à appeler dans un fil séparé.
+pub fn check_throttled(data_dir: &Path, repo: &str, asset_base: &str, current: &str, user_agent: &str) -> UpdateStatus {
+    check_with(data_dir, repo, asset_base, current, user_agent, false)
+}
+
+/// Action manuelle « Vérifier maintenant » : ignore le délai de 24 h (pas la pause après limitation).
+pub fn check_now(data_dir: &Path, repo: &str, asset_base: &str, current: &str, user_agent: &str) -> UpdateStatus {
+    check_with(data_dir, repo, asset_base, current, user_agent, true)
 }
 
 fn download(url: &str, user_agent: &str) -> Result<Vec<u8>, UpdateError> {
@@ -278,29 +539,63 @@ mod tests {
         assert!(parse_version("v0.10.0") > parse_version("v0.9.9"));
     }
 
-    fn gh(json: &str) -> GhRelease {
-        serde_json::from_str(json).unwrap()
+    #[test]
+    fn tag_from_location_header() {
+        assert_eq!(tag_from_location("https://github.com/rusty-suite/rusty_smart/releases/tag/v0.4.1").as_deref(), Some("v0.4.1"));
+        assert_eq!(tag_from_location("/rusty-suite/x/releases/tag/v1.0.0?foo=1").as_deref(), Some("v1.0.0"));
+        assert_eq!(tag_from_location("https://github.com/rusty-suite/x/releases"), None);
+        assert_eq!(tag_from_location("https://github.com/rusty-suite/x/releases/tag/"), None);
     }
 
-    fn sample(tag: &str, draft: bool, pre: bool, with_bin: bool) -> GhRelease {
-        let name = asset_name("rusty_x");
-        let bin = if with_bin { format!(r#"{{"name":"{name}","browser_download_url":"https://h/bin","size":10}},"#) } else { String::new() };
-        gh(&format!(
-            r#"{{"tag_name":"{tag}","draft":{draft},"prerelease":{pre},"assets":[{bin}{{"name":"SHA256SUMS","browser_download_url":"https://h/sums","size":5}}]}}"#
-        ))
+    #[test]
+    fn asset_url_building() {
+        assert_eq!(asset_url("rusty-suite", "rusty_x", "v0.4.0", "SHA256SUMS"), "https://github.com/rusty-suite/rusty_x/releases/download/v0.4.0/SHA256SUMS");
+        assert_eq!(latest_url("rusty-suite", "rusty_x"), "https://github.com/rusty-suite/rusty_x/releases/latest");
+        assert_eq!(resolve_location("/a/b").as_deref(), Some("https://github.com/a/b"));
+        assert_eq!(resolve_location("https://evil.example/a"), None);
     }
 
     #[test]
     fn release_selection() {
-        let r = select_release(sample("v0.4.0", false, false, true), "rusty_x", "0.3.9").unwrap();
-        assert_eq!((r.version.as_str(), r.asset_url.as_str(), r.sums_url.as_str()), ("0.4.0", "https://h/bin", "https://h/sums"));
-        assert!(select_release(sample("v0.3.9", false, false, true), "rusty_x", "0.3.9").is_none()); // identique
-        assert!(select_release(sample("v0.3.0", false, false, true), "rusty_x", "0.3.9").is_none()); // plus ancienne
-        assert!(select_release(sample("v0.10.0", false, false, true), "rusty_x", "0.9.0").is_some()); // comparaison numérique
-        assert!(select_release(sample("v0.4.0", true, false, true), "rusty_x", "0.3.9").is_none());
-        assert!(select_release(sample("v0.4.0", false, true, true), "rusty_x", "0.3.9").is_none());
-        assert!(select_release(sample("v0.4.0", false, false, false), "rusty_x", "0.3.9").is_none()); // pas de binaire
-        assert!(select_release(sample("nightly", false, false, true), "rusty_x", "0.3.9").is_none());
+        let r = release_from_tag("v0.4.0", "rusty_x", "rusty_x", "0.3.9").unwrap();
+        assert_eq!(r.version, "0.4.0");
+        assert_eq!(r.asset_url, asset_url(ORG, "rusty_x", "v0.4.0", &asset_name("rusty_x")));
+        assert_eq!(r.sums_url, asset_url(ORG, "rusty_x", "v0.4.0", "SHA256SUMS"));
+        assert!(release_from_tag("v0.3.9", "r", "r", "0.3.9").is_none()); // identique
+        assert!(release_from_tag("v0.3.0", "r", "r", "0.3.9").is_none()); // plus ancienne
+        assert!(release_from_tag("v0.10.0", "r", "r", "0.9.0").is_some()); // comparaison numérique
+        assert!(release_from_tag("nightly", "r", "r", "0.3.9").is_none());
+    }
+
+    #[test]
+    fn throttle_decision() {
+        let day = CHECK_INTERVAL_SECS;
+        let s = CheckState { last_ok: 1000, blocked_until: 0, latest_tag: String::new() };
+        assert!(should_check(&CheckState::default(), day + 5000, false)); // jamais vérifié
+        assert!(!should_check(&s, 1000 + day - 1, false)); // dans les 24 h
+        assert!(should_check(&s, 1000 + day, false)); // délai écoulé
+        assert!(should_check(&s, 1001, true)); // manuel : ignore le délai
+        let blocked = CheckState { blocked_until: 9000, ..s };
+        assert!(!should_check(&blocked, 8999, true)); // pause : même en manuel
+        assert!(should_check(&blocked, 9000 + day, false));
+    }
+
+    #[test]
+    fn rate_limit_mapping() {
+        assert_eq!(rate_limit_status(429), Some(UpdateError::RateLimited));
+        assert_eq!(rate_limit_status(403), Some(UpdateError::RateLimited));
+        assert_eq!(rate_limit_status(404), None);
+        assert!(matches!(status_from_error(UpdateError::RateLimited), UpdateStatus::RateLimited));
+        assert!(matches!(status_from_error(UpdateError::NoRelease), UpdateStatus::UpToDate));
+        assert!(matches!(status_from_error(UpdateError::Network("x".into())), UpdateStatus::Failed(_)));
+    }
+
+    /// Réseau réel, lancé à la main : `cargo test -p rusty_core -- --ignored web_redirect`.
+    #[test]
+    #[ignore]
+    fn web_redirect_live() {
+        let tag = latest_tag("rusty-suite", "rusty_smart", "rusty_kit-test").unwrap();
+        assert!(parse_version(&tag).is_some(), "tag: {tag}");
     }
 
     #[test]
