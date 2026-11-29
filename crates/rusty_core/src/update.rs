@@ -187,6 +187,9 @@ pub fn install(release: &Release, current: &str, data_dir: &Path, user_agent: &s
     }
     let marker = Pending { from_version: current.to_owned(), to_version: release.version.clone(), backup, launches: 0 };
     std::fs::write(pending_path(data_dir), toml::to_string(&marker).unwrap_or_default()).map_err(io)?;
+    // Le processus relancé par l'application hérite de ceci et attend notre fermeture
+    // au lieu de se prendre pour un second lancement (voir `instance`).
+    std::env::set_var(crate::instance::RESTART_ENV, "1");
     log::info!("Mise à jour {} -> {} installée, redémarrage requis", current, release.version);
     Ok(())
 }

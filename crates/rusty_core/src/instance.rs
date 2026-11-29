@@ -33,7 +33,7 @@ fn port_for(app: &str) -> u16 {
 pub fn start(app: &str, args: &[String]) -> Instance {
     let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port_for(app));
     let hello = format!("rusty:{app}");
-    match TcpListener::bind(addr) {
+    match bind_after_update(addr) {
         Ok(listener) => {
             let (tx, rx) = channel();
             std::thread::spawn(move || {
@@ -55,6 +55,29 @@ pub fn start(app: &str, args: &[String]) -> Instance {
             false => Instance::Primary(channel().1),
         },
     }
+}
+
+/// Variable d'environnement posée par `update::install` : le processus relancé après une
+/// mise à jour l'hérite et sait que l'ancienne instance est en train de se fermer.
+pub const RESTART_ENV: &str = "RUSTY_RESTARTING";
+
+/// `TcpListener::bind`, avec attente de la fermeture de l'ancienne instance après une
+/// mise à jour. Sans cela, la nouvelle version se prendrait pour un second lancement,
+/// transmettrait ses arguments à l'ancienne puis quitterait : l'application disparaîtrait.
+fn bind_after_update(addr: SocketAddrV4) -> std::io::Result<TcpListener> {
+    let restarting = std::env::var_os(RESTART_ENV).is_some();
+    std::env::remove_var(RESTART_ENV); // ne pas le transmettre aux processus que nous lançons
+    let mut result = TcpListener::bind(addr);
+    if restarting {
+        for _ in 0..50 {
+            if result.is_ok() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+            result = TcpListener::bind(addr);
+        }
+    }
+    result
 }
 
 fn forward(addr: SocketAddrV4, hello: &str, args: &[String]) -> bool {
