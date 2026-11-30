@@ -8,6 +8,20 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.7.0] - 2026-11-30
+
+### Ajouté
+- `shell` : intégration à l'explorateur de fichiers. `Verb` (entrée du clic droit, sur
+  tous les fichiers ou par extension, visible au-delà de 15 fichiers), `FileType` (« Ouvrir
+  avec », candidate au programme par défaut, `request_default` ouvre la page des
+  Paramètres sous Windows ou associe directement sous Linux). Windows : registre de
+  l'utilisateur, sans droits administrateur ; Linux : `.desktop`, `xdg-mime`, menus de
+  service Dolphin et scripts Nautilus.
+
+### Modifié
+- `update::check_throttled` : vérification à chaque démarrage (au plus une fois par
+  15 min au lieu de 24 h) ; une version publiée est vue au lancement suivant.
+
 ## [0.6.0] - 2026-11-30
 
 ### Ajouté
