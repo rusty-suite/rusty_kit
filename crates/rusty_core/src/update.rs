@@ -2,7 +2,7 @@
 //!
 //! 1. [`check_throttled`] / [`check_now`] lisent la dernière release GitHub (`rusty-suite/<dépôt>`)
 //!    par la redirection web `github.com/.../releases/latest` (jamais api.github.com, limité à
-//!    60 requêtes/h), au plus une fois par 24 h, et comparent les versions.
+//!    60 requêtes/h), à chaque démarrage (au plus une fois par 15 min), et comparent les versions.
 //! 2. [`install`] télécharge le binaire de la plateforme et `SHA256SUMS`, vérifie le SHA-256,
 //!    garde l'ancienne version en sauvegarde, remplace l'exécutable et écrit le marqueur
 //!    « mise à jour en attente ».
@@ -30,8 +30,11 @@ pub fn asset_name(base: &str) -> String {
 /// Organisation GitHub qui héberge les dépôts de la suite.
 pub const ORG: &str = "rusty-suite";
 
-/// Délai minimal entre deux vérifications automatiques (charte, 09).
-pub const CHECK_INTERVAL_SECS: u64 = 24 * 3600;
+/// Délai minimal entre deux vérifications automatiques (charte, 09). Court pour qu'une
+/// version publiée soit vue au démarrage suivant : la redirection web n'est pas comptée
+/// dans le quota de l'API, et ce délai évite seulement de questionner GitHub à chaque
+/// redémarrage rapproché (mise à jour, essais).
+pub const CHECK_INTERVAL_SECS: u64 = 15 * 60;
 
 /// Pause après une réponse « trop de requêtes » (403/429) : aucune requête avant son terme,
 /// même sur demande manuelle, pour ne jamais entrer dans une boucle de relances.
@@ -280,7 +283,7 @@ fn release_if_assets(tag: &str, repo: &str, asset_base: &str, current: &str, use
 }
 
 // ---------------------------------------------------------------------------------------------
-// Fréquence des vérifications (au plus une par 24 h, pause après une limitation)
+// Fréquence des vérifications (au plus une par 15 min, pause après une limitation)
 // ---------------------------------------------------------------------------------------------
 
 /// État persistant des vérifications, dans `<données>/update/check.toml`.
@@ -291,12 +294,12 @@ struct CheckState {
     last_ok: u64,
     /// Aucune requête avant cet instant (secondes Unix) : pause après une limitation.
     blocked_until: u64,
-    /// Dernier tag vu : permet de re-proposer la mise à jour sans réseau pendant le délai de 24 h.
+    /// Dernier tag vu : permet de re-proposer la mise à jour sans réseau pendant le délai.
     latest_tag: String,
 }
 
 /// Décision de vérifier maintenant (pure). `force` : demande manuelle, qui ignore le délai de
-/// 24 h mais jamais la pause après limitation.
+/// minimal mais jamais la pause après limitation.
 fn should_check(state: &CheckState, now: u64, force: bool) -> bool {
     if now < state.blocked_until {
         return false;
@@ -337,7 +340,7 @@ fn check_with(data_dir: &Path, repo: &str, asset_base: &str, current: &str, user
         return UpdateStatus::RateLimited;
     }
     if !should_check(&state, now, force) {
-        // Délai de 24 h non écoulé : aucune requête, on rejoue le dernier résultat connu.
+        // Délai minimal non écoulé : aucune requête, on rejoue le dernier résultat connu.
         return release_from_tag(&state.latest_tag, repo, asset_base, current).map_or(UpdateStatus::UpToDate, UpdateStatus::Available);
     }
     let tag = if force { latest_tag_fresh(ORG, repo, user_agent) } else { latest_tag(ORG, repo, user_agent) };
@@ -361,13 +364,13 @@ fn check_with(data_dir: &Path, repo: &str, asset_base: &str, current: &str, user
     }
 }
 
-/// Vérification automatique (au démarrage) : au plus une fois par 24 h, pause après limitation.
+/// Vérification automatique (au démarrage) : au plus une fois par 15 min, pause après limitation.
 /// Bloquant : à appeler dans un fil séparé.
 pub fn check_throttled(data_dir: &Path, repo: &str, asset_base: &str, current: &str, user_agent: &str) -> UpdateStatus {
     check_with(data_dir, repo, asset_base, current, user_agent, false)
 }
 
-/// Action manuelle « Vérifier maintenant » : ignore le délai de 24 h (pas la pause après limitation).
+/// Action manuelle « Vérifier maintenant » : ignore le délai minimal (pas la pause après limitation).
 pub fn check_now(data_dir: &Path, repo: &str, asset_base: &str, current: &str, user_agent: &str) -> UpdateStatus {
     check_with(data_dir, repo, asset_base, current, user_agent, true)
 }
@@ -569,10 +572,10 @@ mod tests {
 
     #[test]
     fn throttle_decision() {
-        let day = CHECK_INTERVAL_SECS;
+        let day = CHECK_INTERVAL_SECS; // délai minimal
         let s = CheckState { last_ok: 1000, blocked_until: 0, latest_tag: String::new() };
         assert!(should_check(&CheckState::default(), day + 5000, false)); // jamais vérifié
-        assert!(!should_check(&s, 1000 + day - 1, false)); // dans les 24 h
+        assert!(!should_check(&s, 1000 + day - 1, false)); // dans le délai
         assert!(should_check(&s, 1000 + day, false)); // délai écoulé
         assert!(should_check(&s, 1001, true)); // manuel : ignore le délai
         let blocked = CheckState { blocked_until: 9000, ..s };
