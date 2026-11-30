@@ -8,6 +8,13 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.7.1] - 2026-11-30
+
+### Corrigé
+- `shell::FileType::is_default` : le programme par défaut est lu dans `UserChoiceLatest`
+  (Windows 11 récent, l'ancienne clé `UserChoice` pouvant être périmée) et une
+  application choisie par « Ouvrir avec » (`Applications\<app>.exe`) est reconnue.
+
 ## [0.7.0] - 2026-11-30
 
 ### Ajouté
