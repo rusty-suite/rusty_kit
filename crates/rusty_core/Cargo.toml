@@ -17,3 +17,8 @@ dirs = "5"
 sha2 = "0.10"
 sys-locale = "0.3"
 ureq = { version = "2", features = ["json", "tls"] }
+
+# Intégration à l'explorateur (module shell) : registre de l'utilisateur, notification.
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+windows-sys = { version = "0.59", features = ["Win32_UI_Shell"] }
