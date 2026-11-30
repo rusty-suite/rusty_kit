@@ -8,6 +8,17 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.6.0] - 2026-11-30
+
+### Ajouté
+- `feedback::busy_bar` (barre de travail animée, durée inconnue) et `feedback::working`
+  (indicateur + libellé + barre).
+- Clés de langue `kit.update_working` et `kit.update_working_help` (7 langues).
+
+### Modifié
+- `update_window` : pendant l'installation, animation de travail et message « ne fermez pas » ;
+  le bouton « Plus tard » est masqué et la fenêtre reste ouverte.
+
 ## [0.5.1] - 2026-11-30
 
 ### Corrigé
