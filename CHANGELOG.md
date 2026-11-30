@@ -8,6 +8,13 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.7.2] - 2026-11-30
+
+### Corrigé
+- `shell::FileType::request_default` (Windows) : la page « Applications par défaut » est
+  ouverte par `ShellExecuteW` (repli sur la page générale) ; `explorer.exe <adresse>`
+  ouvrait un dossier quand l'adresse n'était pas reconnue.
+
 ## [0.7.1] - 2026-11-30
 
 ### Corrigé
