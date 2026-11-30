@@ -63,6 +63,12 @@ impl FileType {
         format!("{VENDOR}.{}", self.app_id)
     }
 
+    /// ProgID choisi par Windows qui désigne cette application : le sien, ou
+    /// `Applications\<app>.exe` quand elle a été choisie par « Ouvrir avec ».
+    pub fn is_own_prog_id(&self, prog_id: &str) -> bool {
+        prog_id.eq_ignore_ascii_case(&self.prog_id()) || prog_id.eq_ignore_ascii_case(&format!(r"Applications\{}.exe", self.app_id))
+    }
+
     /// Nom du fichier `.desktop` Linux : « rustysuite-rusty_pdf.desktop ».
     pub fn desktop_file(&self) -> String {
         format!("{}-{}.desktop", VENDOR.to_lowercase(), self.app_id)
@@ -228,10 +234,13 @@ mod imp {
         hkcu().open_subkey(format!(r"{classes}\{}\shell\open\command", ft.prog_id())).is_ok()
     }
 
-    /// Programme choisi par l'utilisateur pour l'extension (clé `UserChoice` de l'explorateur).
+    /// Programme choisi par l'utilisateur pour l'extension. Windows 11 récent écrit le
+    /// choix dans `UserChoiceLatest\ProgId` (l'ancienne clé `UserChoice` peut alors être
+    /// périmée) : elle est lue d'abord, puis `UserChoice`.
     pub fn user_choice(ext: &str) -> Option<String> {
-        let path = format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{}\UserChoice", norm_ext(ext));
-        hkcu().open_subkey(path).ok()?.get_value::<String, _>("ProgId").ok()
+        let base = format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{}", norm_ext(ext));
+        let read = |sub: &str| hkcu().open_subkey(format!(r"{base}\{sub}")).ok()?.get_value::<String, _>("ProgId").ok().filter(|p| !p.is_empty());
+        read(r"UserChoiceLatest\ProgId").or_else(|| read("UserChoiceLatest")).or_else(|| read("UserChoice"))
     }
 
     /// Ouvre « Applications par défaut » sur la page de l'application.
@@ -393,7 +402,7 @@ impl FileType {
     /// true si l'application est le programme par défaut de la première extension.
     pub fn is_default(&self) -> bool {
         #[cfg(windows)]
-        return self.extensions.first().and_then(|e| imp::user_choice(e)).is_some_and(|p| p == self.prog_id());
+        return self.extensions.first().and_then(|e| imp::user_choice(e)).is_some_and(|p| self.is_own_prog_id(&p));
         #[cfg(not(windows))]
         return imp::is_default(self);
     }
@@ -460,6 +469,10 @@ mod tests {
         assert!(n.contains("exec '/opt/it'\\''s/x' '--sign' \"$@\""), "{n}");
         assert_eq!(pdf().desktop_file(), "rustysuite-rusty_test.desktop");
         assert_eq!(pdf().prog_id(), "RustySuite.rusty_test");
+        // Choix fait par « Ouvrir avec » ou par la page des Paramètres : reconnu ; autre programme : non.
+        assert!(pdf().is_own_prog_id("RustySuite.rusty_test"));
+        assert!(pdf().is_own_prog_id(r"Applications\rusty_test.exe"));
+        assert!(!pdf().is_own_prog_id("Acrobat.Document.DC"));
     }
 
     #[cfg(windows)]
