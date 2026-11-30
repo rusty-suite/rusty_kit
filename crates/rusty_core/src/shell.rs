@@ -243,10 +243,28 @@ mod imp {
         read(r"UserChoiceLatest\ProgId").or_else(|| read("UserChoiceLatest")).or_else(|| read("UserChoice"))
     }
 
-    /// Ouvre « Applications par défaut » sur la page de l'application.
+    /// Ouvre « Applications par défaut » sur la page de l'application, sinon la page
+    /// générale. `ShellExecuteW` (comme un lien) et non `explorer.exe <uri>` : l'explorateur
+    /// ouvre son dossier par défaut quand il ne reconnaît pas l'adresse.
     pub fn open_default_settings(ft: &FileType) -> io::Result<()> {
-        let uri = format!("ms-settings:defaultapps?registeredAppUser={}", ft.app_name.replace(' ', "%20"));
-        std::process::Command::new("explorer.exe").arg(uri).spawn().map(|_| ())
+        let app_page = format!("ms-settings:defaultapps?registeredAppUser={}", ft.app_name.replace(' ', "%20"));
+        if shell_open(&app_page) || shell_open("ms-settings:defaultapps") {
+            Ok(())
+        } else {
+            Err(io::Error::other("ms-settings:defaultapps"))
+        }
+    }
+
+    /// Ouvre une adresse avec le programme que Windows lui associe ; true si accepté.
+    fn shell_open(target: &str) -> bool {
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let (op, file) = (wide("open"), wide(target));
+        // SAFETY : chaînes larges terminées par NUL, vivantes pendant l'appel ; pas de fenêtre parente.
+        let r = unsafe { ShellExecuteW(std::ptr::null_mut(), op.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL) };
+        // Valeur > 32 : succès (convention de ShellExecute).
+        r as isize > 32
     }
 
     /// Prévient l'explorateur que les associations ont changé (icônes, menus).
