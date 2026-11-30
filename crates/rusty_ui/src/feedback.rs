@@ -234,6 +234,31 @@ pub enum StepState {
     Pending,
 }
 
+/// Barre « travail en cours » (fiche BusyBar) : même gabarit que la barre de progression
+/// (6 px), un segment de couleur `progress` y glisse en continu. Pour une opération dont la
+/// durée est inconnue (téléchargement, installation) : montre que le programme travaille.
+pub fn busy_bar(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, radius(3.0), t::BORDER);
+    // Segment d'un tiers de la largeur, aller-retour doux (période 1,6 s).
+    let time = ui.input(|i| i.time);
+    let phase = ((time / 1.6).fract() * std::f64::consts::TAU).sin() as f32 * 0.5 + 0.5;
+    let seg = rect.width() / 3.0;
+    let x = rect.left() + (rect.width() - seg) * phase;
+    painter.rect_filled(egui::Rect::from_min_size(egui::pos2(x, rect.top()), Vec2::new(seg, rect.height())), radius(3.0), t::PROGRESS);
+    ui.ctx().request_repaint();
+}
+
+/// Ligne « travail en cours » : indicateur qui tourne et texte, puis barre animée.
+pub fn working(ui: &mut Ui, label: &str) {
+    ui.horizontal(|ui| {
+        ui.add(egui::Spinner::new().size(16.0).color(t::PROGRESS));
+        ui.label(Text::Label.rich(label).color(t::TEXT_PRIMARY));
+    });
+    busy_bar(ui);
+}
+
 /// Barre de progression cliquable (fiche ProgressBar) : 6 px, remplissage `progress`
 /// (puis `success` à 100 %). Clic ou `Entrée` : déroule le détail horodaté.
 pub fn progress_bar(ui: &mut Ui, id_salt: impl std::hash::Hash, fraction: f32, label: &str, right: &str, steps: &[Step]) {

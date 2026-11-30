@@ -97,6 +97,18 @@ impl Gallery {
             }
             ui.ctx().request_repaint();
         }
+        // Travail de durée inconnue (BusyBar) et fenêtre de mise à jour pendant l'installation.
+        ui::working(ui, "Téléchargement, vérification et installation…");
+        let mut open = true;
+        let tr = |k: &str| match k {
+            "kit.update_title" => "Mise à jour disponible".to_string(),
+            "kit.update_text" => "La version {version} est disponible.".to_string(),
+            "kit.update_installing" => "Installation…".to_string(),
+            "kit.update_working" => "Téléchargement, vérification et installation…".to_string(),
+            "kit.update_working_help" => "Le programme redémarre tout seul dans la nouvelle version. Ne le fermez pas.".to_string(),
+            other => other.to_string(),
+        };
+        ui::update_window(ui.ctx(), &mut open, &tr, "0.2.0", true);
         ui::banner(ui, Tone::Success, "Le fichier est intègre", Some("Le hash calculé correspond au hash attendu."));
         ui::banner(ui, Tone::Warning, "Hash non trouvé", None);
     }
