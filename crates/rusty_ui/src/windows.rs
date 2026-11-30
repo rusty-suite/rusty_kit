@@ -103,17 +103,29 @@ pub fn update_window(ctx: &Context, open: &mut bool, tr: &dyn Fn(&str) -> String
         open,
         |ui| {
             ui.label(Text::Body.rich(tr("kit.update_text").replace("{version}", version)).color(t::TEXT_SECONDARY));
+            // Installation en cours : animation de travail (charte 09). Le téléchargement et
+            // la vérification peuvent prendre un moment ; sans elle, le programme semble figé.
+            if installing {
+                ui.add_space(t::SPACE_2);
+                crate::feedback::working(ui, &tr("kit.update_working"));
+                ui.label(Text::Caption.rich(tr("kit.update_working_help")).color(t::TEXT_MUTED));
+            }
         },
         |ui| {
             let label = if installing { tr("kit.update_installing") } else { tr("kit.update_install") };
             if crate::widgets::button_enabled(ui, !installing, &label, ButtonKind::Primary).clicked() {
                 choice = UpdateChoice::Install;
             }
-            if button(ui, &tr("kit.update_later"), ButtonKind::Quiet).clicked() {
+            // Pendant l'installation, « Plus tard » est retiré : l'opération va jusqu'au bout.
+            if !installing && button(ui, &tr("kit.update_later"), ButtonKind::Quiet).clicked() {
                 choice = UpdateChoice::Later;
             }
         },
     );
+    // La fenêtre reste ouverte jusqu'au redémarrage (la croix est sans effet pendant l'installation).
+    if installing {
+        *open = true;
+    }
     if choice == UpdateChoice::Later {
         *open = false;
     }
