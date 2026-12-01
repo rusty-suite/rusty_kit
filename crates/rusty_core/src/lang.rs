@@ -205,21 +205,31 @@ pub fn refresh_remote(repo: &str, app_packs: Packs, data_dir: &Path, user_agent:
 
 /// Vérifie qu'un ensemble de packs a exactement les clés de l'anglais (test à appeler par
 /// chaque application). Renvoie la liste des écarts, vide si tout est cohérent.
+///
+/// Un pack illisible (TOML invalide) est signalé : au chargement il est ignoré en entier,
+/// et l'application affiche alors ses clés (« toolbar.scan »…) à la place des textes.
+/// Deux packs illisibles ayant les mêmes clés (aucune), la seule comparaison ne le voyait pas.
 pub fn check_packs(packs: &[(&str, &str)]) -> Vec<String> {
-    let keys = |text: &str| -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut keys = |stem: &str, text: &str| -> Vec<String> {
         let mut m = BTreeMap::new();
-        if let Ok(t) = toml::from_str::<toml::Table>(text) {
-            flatten("", &t, &mut m);
+        match toml::from_str::<toml::Table>(text) {
+            Ok(t) => flatten("", &t, &mut m),
+            Err(e) => problems.push(format!("{stem} : fichier illisible ({})", e.message())),
         }
         m.into_keys().collect()
     };
     let Some((_, en)) = packs.iter().find(|(s, _)| *s == "EN_en") else {
         return vec!["pack EN_en manquant".into()];
     };
-    let reference = keys(en);
-    let mut problems = Vec::new();
+    let reference = keys("EN_en", en);
+    let mut all = Vec::new();
     for (stem, text) in packs {
-        let k = keys(text);
+        // EN_en est déjà lu (et signalé s'il est illisible) : la référence suffit.
+        let k = if *stem == "EN_en" { reference.clone() } else { keys(stem, text) };
+        all.push((*stem, k));
+    }
+    for (stem, k) in all {
         for missing in reference.iter().filter(|r| !k.contains(r)) {
             problems.push(format!("{stem} : clé manquante {missing}"));
         }
@@ -237,6 +247,16 @@ mod tests {
     #[test]
     fn kit_packs_are_consistent() {
         assert_eq!(check_packs(&KIT_PACKS), Vec::<String>::new());
+    }
+
+    #[test]
+    fn unreadable_packs_are_reported() {
+        // Chaîne coupée par un vrai retour à la ligne : TOML invalide.
+        let broken = "[a]\nb = \"un\ndeux\"\n";
+        let problems = check_packs(&[("EN_en", broken), ("FR_fr", broken)]);
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert!(problems.iter().all(|p| p.contains("illisible")));
+        assert!(check_packs(&[("EN_en", "[a]\nb = \"x\"\n"), ("FR_fr", "[a]\nb = \"y\"\n")]).is_empty());
     }
 
     #[test]
