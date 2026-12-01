@@ -8,6 +8,8 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.7.3] - 2026-12-01
+
 ### Corrigé
 - Mise à jour : une relance rapide de la nouvelle version (fermeture puis réouverture, ou relance en administrateur dans les 20 premières secondes) ne fait plus restaurer l'ancienne version ; la restauration n'a lieu qu'après 3 démarrages sans fonctionnement normal.
 - `lang::check_packs` signale un fichier de langue illisible (TOML invalide) : il était ignoré en silence au chargement et l'application affichait ses clés à la place des textes.
