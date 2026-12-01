@@ -8,8 +8,8 @@
 //!    « mise à jour en attente ».
 //! 3. Au lancement suivant, [`startup`] compte les démarrages de la nouvelle version ; si
 //!    elle n'a pas été déclarée saine ([`mark_healthy`], après un temps de fonctionnement
-//!    minimal ou une fermeture propre), l'ancienne version est restaurée et relancée, puis
-//!    affiche « Version précédente restaurée ».
+//!    minimal) au bout de [`MAX_UNHEALTHY_LAUNCHES`] démarrages, l'ancienne version est
+//!    restaurée et relancée, puis affiche « Version précédente restaurée ».
 //!
 //! Signature des binaires : la vérification Authenticode sera branchée quand les releases
 //! seront signées (validé : certificat de signature de la suite) ; d'ici là, seul le SHA-256 est contrôlé.
@@ -482,11 +482,11 @@ pub fn startup(data_dir: &Path, current: &str) -> Startup {
         return Startup::Normal;
     }
     p.launches += 1;
-    if p.launches == 1 {
+    if p.launches < MAX_UNHEALTHY_LAUNCHES {
         let _ = std::fs::write(pending_path(data_dir), toml::to_string(&p).unwrap_or_default());
         return Startup::Normal;
     }
-    // Deuxième démarrage sans déclaration « saine » : la nouvelle version a planté.
+    // Plusieurs démarrages de suite sans déclaration « saine » : la nouvelle version plante.
     log::error!("La version {current} n'a pas démarré correctement : restauration de {}", p.from_version);
     let restored = (|| -> std::io::Result<()> {
         let exe = std::env::current_exe()?;
@@ -518,6 +518,12 @@ pub fn mark_healthy(data_dir: &Path) {
         let _ = std::fs::remove_file(exe.with_extension("failed"));
     }
 }
+
+/// Démarrages tolérés avant de déclarer la nouvelle version en échec. Une seule relance
+/// rapide (fermeture puis réouverture, relance en administrateur avant [`HEALTHY_AFTER`])
+/// faisait restaurer l'ancienne version à tort : une version qui plante, elle, plante à
+/// chaque démarrage et est toujours restaurée.
+pub const MAX_UNHEALTHY_LAUNCHES: u32 = 3;
 
 /// Temps de fonctionnement minimal avant de déclarer la nouvelle version saine.
 pub const HEALTHY_AFTER: Duration = Duration::from_secs(20);
@@ -633,6 +639,10 @@ mod tests {
         let p = Pending { from_version: "0.1.0".into(), to_version: "0.2.0".into(), backup: dir.join("none"), launches: 0 };
         std::fs::write(pending_path(&dir), toml::to_string(&p).unwrap()).unwrap();
         assert_eq!(startup(&dir, "0.2.0"), Startup::Normal); // premier démarrage
+        // Relance rapide (ex. en administrateur) avant d'être déclarée saine : pas d'échec.
+        assert_eq!(startup(&dir, "0.2.0"), Startup::Normal);
+        let left: Pending = toml::from_str(&std::fs::read_to_string(pending_path(&dir)).unwrap()).unwrap();
+        assert_eq!(left.launches, 2);
         mark_healthy(&dir);
         assert_eq!(startup(&dir, "0.2.0"), Startup::Normal);
         std::fs::write(restored_path(&dir), "0.1.0").unwrap();
