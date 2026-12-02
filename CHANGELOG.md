@@ -8,6 +8,15 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Ajouté
+- `rusty_core::signature` : vérification de la signature Authenticode (Windows) par l'empreinte du certificat de Rusty Suite ; `check_self` pour l'exécutable en cours.
+- Mise à jour : une nouvelle version non signée par Rusty Suite est refusée sous Windows (`UpdateError::Unsigned`), même avec une somme SHA-256 correcte.
+- `rusty_core::journal::export` : export du journal (anciens fichiers compris) avec le dossier personnel et le nom du compte masqués.
+- `rusty_ui::about_window_with` : signature du programme avec le sceau officiel de la suite, et bouton « Exporter le journal » (`AboutAction::ExportLog`). `about_window` reste disponible.
+- `rusty_ui::KeyHelp`, `shortcut_hint`, `help_window` : touche F1 (appui court : fenêtre d'aide ; maintenue : raccourci de l'élément survolé).
+- `rusty_ui::choice_tiles` : vignettes de choix (2 à 4 options exclusives avec icône et légende).
+- Textes de langue correspondants dans les 7 langues.
+
 ## [0.7.3] - 2026-12-01
 
 ### Corrigé

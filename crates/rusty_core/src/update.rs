@@ -62,6 +62,8 @@ pub enum UpdateError {
     NoRelease,
     NoAsset,
     Checksum,
+    /// Le binaire téléchargé ne porte pas la signature de Rusty Suite (Windows).
+    Unsigned,
     Io(String),
 }
 
@@ -73,6 +75,7 @@ impl std::fmt::Display for UpdateError {
             UpdateError::NoRelease => write!(f, "no release published"),
             UpdateError::NoAsset => write!(f, "no binary for this platform"),
             UpdateError::Checksum => write!(f, "SHA-256 mismatch"),
+            UpdateError::Unsigned => write!(f, "not signed by Rusty Suite"),
             UpdateError::Io(e) => write!(f, "io: {e}"),
         }
     }
@@ -436,6 +439,18 @@ pub fn install(release: &Release, current: &str, data_dir: &Path, user_agent: &s
 
     let new = exe.with_extension("new");
     std::fs::write(&new, &bytes).map_err(io)?;
+    // Windows : la nouvelle version doit porter la signature de Rusty Suite (voir
+    // `signature`). Une somme SHA-256 seule ne suffit pas : `SHA256SUMS` peut avoir été
+    // remplacé en même temps que le binaire.
+    #[cfg(windows)]
+    {
+        let sig = crate::signature::check_file(&new);
+        if !sig.is_trusted() {
+            let _ = std::fs::remove_file(&new);
+            log::warn!("Mise à jour {} refusée : signature {:?}", release.version, sig);
+            return Err(UpdateError::Unsigned);
+        }
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

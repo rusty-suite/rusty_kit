@@ -2712,6 +2712,7 @@ dependencies = [
  "eframe",
  "egui",
  "egui-phosphor",
+ "image",
  "rusty_logo",
  "serde_json",
 ]

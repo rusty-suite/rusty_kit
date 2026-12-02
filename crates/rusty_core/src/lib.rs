@@ -11,6 +11,7 @@ pub mod net;
 pub mod paths;
 pub mod settings;
 pub mod shell;
+pub mod signature;
 pub mod update;
 
 pub use lang::Lang;

@@ -54,7 +54,47 @@ pub fn language_window(ctx: &Context, open: &mut bool, tr: &dyn Fn(&str) -> Stri
 
 /// Fenêtre À propos standard : version, licence, dépôt GitHub, auteurs (version et
 /// licence lues par l'application depuis `Cargo.toml`).
+/// Signature de l'exécutable, montrée dans À propos (voir `rusty_core::signature`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SignatureBadge {
+    /// Vérification en cours.
+    Checking,
+    /// Signé par Rusty Suite : titulaire du certificat, horodaté ou non.
+    Signed { signer: String, timestamped: bool },
+    /// Non signé, ou signé par un autre certificat (version de développement…).
+    NotSigned,
+    /// Pas de signature sur ce système (Linux).
+    Unsupported,
+}
+
+/// Ce que l'utilisateur a demandé dans À propos.
+#[derive(Debug, PartialEq, Eq)]
+pub enum AboutAction {
+    None,
+    /// « Exporter le journal » : l'application choisit le fichier et appelle
+    /// `rusty_core::journal::export`.
+    ExportLog,
+}
+
+/// Fenêtre À propos : nom, description, version, licence, dépôt, auteurs.
 pub fn about_window(ctx: &Context, open: &mut bool, tr: &dyn Fn(&str) -> String, info: &AppInfo, license: &str, repository: &str, authors: &str) {
+    about_window_with(ctx, open, tr, info, license, repository, authors, None);
+}
+
+/// Fenêtre À propos complète : en plus, la signature du programme (sceau officiel de la
+/// suite quand il est signé) et le bouton « Exporter le journal ».
+#[allow(clippy::too_many_arguments)]
+pub fn about_window_with(
+    ctx: &Context,
+    open: &mut bool,
+    tr: &dyn Fn(&str) -> String,
+    info: &AppInfo,
+    license: &str,
+    repository: &str,
+    authors: &str,
+    signature: Option<&SignatureBadge>,
+) -> AboutAction {
+    let mut action = AboutAction::None;
     dialog(
         ctx,
         "about",
@@ -79,9 +119,61 @@ pub fn about_window(ctx: &Context, open: &mut bool, tr: &dyn Fn(&str) -> String,
                 ui.label(Text::Body.rich(authors).color(t::TEXT_PRIMARY));
                 ui.end_row();
             });
+            if let Some(sig) = signature {
+                ui.add_space(t::SPACE_3);
+                crate::chrome::row_separator(ui);
+                ui.add_space(t::SPACE_3);
+                signature_row(ui, tr, sig);
+            }
         },
-        |_| {},
+        |ui| {
+            if signature.is_some() && button(ui, &tr("kit.about_export_log"), ButtonKind::Secondary).clicked() {
+                action = AboutAction::ExportLog;
+            }
+        },
     );
+    action
+}
+
+/// Ligne « signature » : sceau officiel (ressources/signature du kit de style) et texte.
+fn signature_row(ui: &mut egui::Ui, tr: &dyn Fn(&str) -> String, sig: &SignatureBadge) {
+    ui.horizontal(|ui| {
+        match sig {
+            SignatureBadge::Signed { signer, timestamped } => {
+                if let Some(tex) = seal_texture(ui.ctx()) {
+                    ui.add(egui::Image::new(&tex).fit_to_exact_size(egui::vec2(44.0, 44.0)));
+                }
+                ui.vertical(|ui| {
+                    ui.label(Text::LabelStrong.rich(tr("kit.about_signed")).color(t::SUCCESS));
+                    ui.label(Text::Caption.rich(tr("kit.about_signed_by").replace("{signer}", signer)).color(t::TEXT_SECONDARY));
+                    if !*timestamped {
+                        ui.label(Text::Caption.rich(tr("kit.about_no_timestamp")).color(t::WARNING));
+                    }
+                });
+            }
+            SignatureBadge::Checking => crate::feedback::working(ui, &tr("kit.about_signature_checking")),
+            SignatureBadge::NotSigned => {
+                ui.label(Text::Label.rich(tr("kit.about_not_signed")).color(t::WARNING));
+            }
+            SignatureBadge::Unsupported => {
+                ui.label(Text::Caption.rich(tr("kit.about_signature_unsupported")).color(t::TEXT_MUTED));
+            }
+        }
+    });
+}
+
+/// Sceau officiel de signature, décodé une fois et gardé par egui.
+fn seal_texture(ctx: &Context) -> Option<egui::TextureHandle> {
+    const SEAL_PNG: &[u8] = include_bytes!("../assets/sceau-signature.png");
+    let id = egui::Id::new("rusty_ui::seal_texture");
+    if let Some(tex) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(tex);
+    }
+    let img = image::load_from_memory_with_format(SEAL_PNG, image::ImageFormat::Png).ok()?.to_rgba8();
+    let size = [img.width() as usize, img.height() as usize];
+    let tex = ctx.load_texture("rusty_ui_seal", egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()), egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, tex.clone()));
+    Some(tex)
 }
 
 /// Réponse de la fenêtre de mise à jour.
