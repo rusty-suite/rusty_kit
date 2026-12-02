@@ -8,6 +8,8 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.8.0] - 2026-12-02
+
 ### Ajouté
 - `rusty_core::signature` : vérification de la signature Authenticode (Windows) par l'empreinte du certificat de Rusty Suite ; `check_self` pour l'exécutable en cours.
 - Mise à jour : une nouvelle version non signée par Rusty Suite est refusée sous Windows (`UpdateError::Unsigned`), même avec une somme SHA-256 correcte.
