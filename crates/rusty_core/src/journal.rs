@@ -94,9 +94,63 @@ pub fn init(app: &str, version: &str, data_dir: &Path) -> PathBuf {
     path
 }
 
+/// Exporte le journal (anciens fichiers puis fichier courant) dans `dest`, pour l'envoyer
+/// en diagnostic. Les chemins du dossier personnel et le nom du compte sont masqués
+/// (`~`, `<compte>`) : rien ne permet d'identifier la personne.
+pub fn export(log_path: &Path, dest: &Path) -> std::io::Result<()> {
+    log::logger().flush();
+    let mut text = String::new();
+    for n in (1..=KEEP_FILES).rev() {
+        if let Ok(old) = std::fs::read_to_string(numbered(log_path, n)) {
+            text.push_str(&old);
+        }
+    }
+    text.push_str(&std::fs::read_to_string(log_path)?);
+    std::fs::write(dest, redact(&text))
+}
+
+/// Masque le dossier personnel et le nom du compte dans un texte.
+pub fn redact(text: &str) -> String {
+    let mut out = text.to_string();
+    if let Some(home) = dirs::home_dir() {
+        let home = home.display().to_string();
+        if home.len() > 3 {
+            out = out.replace(&home, "~").replace(&home.replace('\\', "/"), "~");
+        }
+    }
+    // Nom du compte seulement dans un chemin (après un séparateur) : un nom court comme
+    // « add » ne doit pas abîmer le reste du texte.
+    for var in ["USERNAME", "USER"] {
+        if let Ok(name) = std::env::var(var) {
+            if name.len() > 1 {
+                for sep in ['\\', '/'] {
+                    out = out.replace(&format!("{sep}{name}"), &format!("{sep}<compte>"));
+                }
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn export_hides_the_home_folder() {
+        let dir = std::env::temp_dir().join(format!("rk_journal_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("app.log");
+        let home = dirs::home_dir().unwrap().display().to_string();
+        std::fs::write(numbered(&log, 1), "ancien\n").unwrap();
+        std::fs::write(&log, format!("ouvert {home}/x.pdf\n")).unwrap();
+        let out = dir.join("export.log");
+        export(&log, &out).unwrap();
+        let text = std::fs::read_to_string(&out).unwrap();
+        assert!(text.starts_with("ancien"));
+        assert!(!text.contains(&home) && text.contains("~/x.pdf"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn numbered_names() {

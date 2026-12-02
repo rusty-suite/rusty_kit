@@ -7,10 +7,12 @@
 pub mod chrome;
 pub mod feedback;
 pub mod fields;
+pub mod help;
 pub mod files;
 pub mod icons;
 pub mod keyboard;
 pub mod texts;
+pub mod tiles;
 pub mod theme;
 pub mod tokens;
 pub mod widgets;
@@ -21,9 +23,11 @@ pub use chrome::*;
 pub use feedback::*;
 pub use fields::*;
 pub use files::*;
+pub use help::{help_window, shortcut_hint, KeyHelp};
 pub use keyboard::{Zone, Zones};
 pub use texts::{set_texts, texts, KitTexts};
 pub use theme::{install, Text};
+pub use tiles::{choice_tiles, Tile};
 pub use widgets::*;
 pub use windows::*;
 

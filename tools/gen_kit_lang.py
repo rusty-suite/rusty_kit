@@ -44,6 +44,17 @@ KIT = [
     ("zone_notify", "Notifications", "Notifications", "Benachrichtigungen", "Notifiche"),
     ("languages_count", "{count} languages", "{count} langues", "{count} Sprachen", "{count} lingue"),
     ("checking_network", "Checking the network...", "Vérification du réseau...", "Netzwerk wird geprüft...", "Verifica della rete..."),
+    # Aide F1, signature et journal (kit 0.8)
+    ("help_hold", "Tip: hold F1 and point at a button to see its shortcut.", "Astuce : maintenez F1 et survolez un bouton pour voir son raccourci.", "Tipp: F1 gedrückt halten und auf eine Schaltfläche zeigen, um ihr Tastenkürzel zu sehen.", "Suggerimento: tieni premuto F1 e passa su un pulsante per vederne la scorciatoia."),
+    ("about_signed", "Signed by Rusty Suite", "Signé par Rusty Suite", "Von Rusty Suite signiert", "Firmato da Rusty Suite"),
+    ("about_signed_by", "Certificate: {signer}", "Certificat : {signer}", "Zertifikat: {signer}", "Certificato: {signer}"),
+    ("about_no_timestamp", "No timestamp", "Sans horodatage", "Ohne Zeitstempel", "Senza marca temporale"),
+    ("about_not_signed", "This copy is not signed by Rusty Suite", "Cette copie n'est pas signée par Rusty Suite", "Diese Kopie ist nicht von Rusty Suite signiert", "Questa copia non è firmata da Rusty Suite"),
+    ("about_signature_checking", "Checking the signature...", "Vérification de la signature...", "Signatur wird geprüft...", "Verifica della firma..."),
+    ("about_signature_unsupported", "Digital signature: Windows only (checksum verified)", "Signature numérique : Windows seulement (somme de contrôle vérifiée)", "Digitale Signatur: nur Windows (Prüfsumme kontrolliert)", "Firma digitale: solo Windows (checksum verificato)"),
+    ("about_export_log", "Export the log", "Exporter le journal", "Protokoll exportieren", "Esporta il registro"),
+    ("log_exported", "Log exported", "Journal exporté", "Protokoll exportiert", "Registro esportato"),
+    ("update_unsigned", "The update is not signed by Rusty Suite: it was not installed.", "La mise à jour n'est pas signée par Rusty Suite : elle n'a pas été installée.", "Das Update ist nicht von Rusty Suite signiert: Es wurde nicht installiert.", "L'aggiornamento non è firmato da Rusty Suite: non è stato installato."),
     # Fenêtre Langue
     ("lang_title", "Language", "Langue", "Sprache", "Lingua"),
     ("lang_active", "Active", "Active", "Aktiv", "Attiva"),

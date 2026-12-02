@@ -11,6 +11,8 @@ edition = "2021"
 egui.workspace = true
 egui-phosphor.workspace = true
 rusty_logo = { path = "../rusty_logo", features = ["egui"] }
+# Sceau officiel de signature (PNG) dans la fenêtre À propos.
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [dev-dependencies]
 eframe.workspace = true
