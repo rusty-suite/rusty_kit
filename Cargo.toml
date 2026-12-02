@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/rusty_logo", "crates/rusty_ui", "crates/rusty_core"]
+members = ["crates/rusty_logo", "crates/rusty_ui", "crates/rusty_core", "crates/rusty_server"]
 
 [workspace.package]
 version = "0.9.0"
