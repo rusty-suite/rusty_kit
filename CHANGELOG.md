@@ -8,6 +8,9 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Ajouté
+- Nouveau crate `rusty_server`, socle serveur commun : mots de passe Argon2id, jetons, sessions web avec jeton anti-CSRF et blocage après trop d'échecs (`auth`), certificat HTTPS auto-signé avec noms de domaine supplémentaires (`tls`), annonce et découverte mDNS (`mdns`), cartes réseau et noms DNS (`net`), en-têtes de sécurité, échappement HTML et cookies de session (`web`).
+
 ## [0.9.0] - 2026-12-02
 
 ### Ajouté
