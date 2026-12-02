@@ -123,16 +123,23 @@ pub fn about_window_with(
                 ui.add_space(t::SPACE_3);
                 crate::chrome::row_separator(ui);
                 ui.add_space(t::SPACE_3);
-                signature_row(ui, tr, sig);
+                if signature_section(ui, tr, sig) {
+                    action = AboutAction::ExportLog;
+                }
             }
         },
-        |ui| {
-            if signature.is_some() && button(ui, &tr("kit.about_export_log"), ButtonKind::Secondary).clicked() {
-                action = AboutAction::ExportLog;
-            }
-        },
+        |_| {},
     );
     action
+}
+
+/// Bloc « signature du programme » et bouton « Exporter le journal », pour les
+/// applications qui ont leur propre page À propos (dans leurs paramètres). Renvoie `true`
+/// si l'export du journal est demandé.
+pub fn signature_section(ui: &mut egui::Ui, tr: &dyn Fn(&str) -> String, sig: &SignatureBadge) -> bool {
+    signature_row(ui, tr, sig);
+    ui.add_space(t::SPACE_2);
+    button(ui, &tr("kit.about_export_log"), ButtonKind::Secondary).clicked()
 }
 
 /// Ligne « signature » : sceau officiel (ressources/signature du kit de style) et texte.

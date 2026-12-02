@@ -8,6 +8,9 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Ajouté
+- `rusty_ui::signature_section` : bloc « signature du programme » et bouton « Exporter le journal » pour les pages À propos propres à une application.
+
 ## [0.8.0] - 2026-12-02
 
 ### Ajouté
