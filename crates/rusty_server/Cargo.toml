@@ -1,0 +1,22 @@
+[package]
+name = "rusty_server"
+description = "Socle serveur Rusty Suite : HTTPS auto-signé, comptes (Argon2id), sessions, annonce mDNS, en-têtes de sécurité"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+edition = "2021"
+
+[dependencies]
+log = "0.4"
+argon2 = { version = "0.5", features = ["std"] }
+getrandom = "0.2"
+base64 = "0.22"
+sha2 = "0.10"
+hex = "0.4"
+rcgen = "0.13"
+rustls-pemfile = "2"
+mdns-sd = "0.13"
+netdev = "0.31"
+axum = { version = "0.8", default-features = false }
+percent-encoding = "2"
