@@ -8,6 +8,8 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.10.1] - 2026-12-03
+
 ### Corrigé
 - `dialog` : le corps défile et se limite à la hauteur de l'écran ; sur un petit écran ou avec une mise à l'échelle élevée, le titre, la croix et les boutons restent visibles (fenêtre Paramètres coupée).
 
