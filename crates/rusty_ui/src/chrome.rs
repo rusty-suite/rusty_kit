@@ -6,7 +6,7 @@ use crate::texts::texts;
 use crate::theme::{margin, margin_xy, radius, Text};
 use crate::tokens as t;
 use crate::widgets::{icon_button, icon_button_sized, paint_focus};
-use egui::{Align, Color32, Context, CursorIcon, Layout, Sense, Stroke, StrokeKind, Ui, Vec2};
+use egui::{Align, Color32, Context, CursorIcon, Layout, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2};
 use rusty_logo::Logo;
 
 /// Identité de l'application, fournie par elle (charte, « Ce que l'application fournit »).
@@ -352,6 +352,14 @@ pub fn row_separator(ui: &mut Ui) {
 /// Fenêtre de dialogue modale (fiche Dialog) : voile sombre, rayon radius-xl, en-tête
 /// avec icône, titre et bouton fermer ; pied avec actions alignées à droite (principale
 /// en dernier). `Échap` ou le bouton fermer mettent `open` à `false`.
+/// Place laissée autour du corps d'un dialogue : marges, en-tête, pied et écart au bord.
+const DIALOG_CHROME: f32 = 2.0 * t::SPACE_6 + 3.0 * t::SPACE_4 + 2.0 * 40.0 + 2.0 * t::SPACE_6;
+
+/// Hauteur maximale du corps d'un dialogue pour un écran de hauteur `screen` (au moins 160 px).
+pub(crate) fn dialog_body_max_height(screen: f32) -> f32 {
+    (screen - DIALOG_CHROME).max(160.0)
+}
+
 pub fn dialog(ctx: &Context, id: &str, icon: &str, title: &str, open: &mut bool, body: impl FnOnce(&mut Ui), footer: impl FnOnce(&mut Ui)) {
     if !*open {
         return;
@@ -380,11 +388,31 @@ pub fn dialog(ctx: &Context, id: &str, icon: &str, title: &str, open: &mut bool,
                 });
             });
             ui.add_space(t::SPACE_4);
-            body(ui);
+            // Corps défilant, borné à la hauteur de l'écran : sur un petit écran (ou avec une
+            // mise à l'échelle élevée), le titre, la croix et les boutons restent visibles.
+            ScrollArea::vertical()
+                .id_salt(("rusty_ui::dialog_body", id))
+                .max_height(dialog_body_max_height(ui.ctx().screen_rect().height()))
+                .auto_shrink([false, true])
+                .show(ui, body);
             ui.add_space(t::SPACE_4);
             ui.with_layout(Layout::right_to_left(Align::Center), footer);
         });
     if modal.should_close() {
         *open = false;
+    }
+}
+
+#[cfg(test)]
+mod dialog_tests {
+    use super::dialog_body_max_height;
+
+    #[test]
+    fn dialog_body_fits_the_screen() {
+        // Écran 1080p à 150 % : environ 700 px logiques ; le corps laisse la place au reste.
+        let h = dialog_body_max_height(700.0);
+        assert!(h < 700.0 && h > 400.0, "{h}");
+        // Très petit écran : jamais moins que 160 px.
+        assert_eq!(dialog_body_max_height(100.0), 160.0);
     }
 }
