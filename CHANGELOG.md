@@ -8,6 +8,8 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.12.1] - 2026-12-04
+
 ### Ajouté
 - `rusty_server::service::Controller` : côté interface, lecture de l'état du service en arrière-plan et actions (installer, redémarrer, retirer) sans bloquer la fenêtre.
 
