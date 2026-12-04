@@ -8,6 +8,14 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.13.0] - 2026-12-04
+
+### Modifié
+- Mise à jour sous Linux : le fichier publié est le **paquet .deb** (`<programme>_<version>_amd64.deb`, le binaire brut n'est plus publié). Programme installé par le paquet : la nouvelle version s'installe avec `pkexec apt-get install` (droits demandés par le système) ; programme lancé hors paquet : le binaire est extrait du paquet et remplace l'actuel. `asset_name` devient `asset_name_for(base, version)` ; `Release` porte le nom du programme (`base`).
+
+### Corrigé
+- `tools/privacy_check.sh` : des routes web voisines (« /api/home/api/… ») ne sont plus prises pour un dossier personnel.
+
 ## [0.12.1] - 2026-12-04
 
 ### Ajouté

@@ -22,9 +22,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-/// Nom des fichiers publiés (convention de la suite) : `<base>.exe`, `<base>-linux-x86_64`.
-pub fn asset_name(base: &str) -> String {
-    if cfg!(windows) { format!("{base}.exe") } else { format!("{base}-linux-x86_64") }
+/// Nom du fichier publié pour cette plateforme (convention de la suite) : `<base>.exe` sous
+/// Windows ; sous Linux, le paquet `<base avec tirets>_<version>_amd64.deb` (seul fichier
+/// Linux publié depuis le 2026-12-04).
+pub fn asset_name_for(base: &str, version: &str) -> String {
+    if cfg!(windows) {
+        format!("{base}.exe")
+    } else {
+        deb_name(base, version)
+    }
+}
+
+/// Nom du paquet Debian d'un programme (`rusty_share` 0.7.0 → `rusty-share_0.7.0_amd64.deb`).
+pub fn deb_name(base: &str, version: &str) -> String {
+    format!("{}_{}_amd64.deb", base.replace('_', "-"), version.trim_start_matches('v'))
 }
 
 /// Organisation GitHub qui héberge les dépôts de la suite.
@@ -50,6 +61,8 @@ pub struct Release {
     pub asset_url: String,
     pub asset_name: String,
     pub sums_url: String,
+    /// Nom du programme (binaire contenu dans le paquet Linux : `/usr/bin/<base>`).
+    pub base: String,
 }
 
 /// Erreur de mise à jour, traduite par l'application (clés `kit.update_*`).
@@ -245,12 +258,13 @@ fn release_from_tag(tag: &str, repo: &str, asset_base: &str, current: &str) -> O
     if latest <= cur {
         return None;
     }
-    let name = asset_name(asset_base);
+    let name = asset_name_for(asset_base, tag);
     Some(Release {
         version: tag.trim_start_matches('v').to_owned(),
         asset_url: asset_url(ORG, repo, tag, &name),
         asset_name: name,
         sums_url: asset_url(ORG, repo, tag, "SHA256SUMS"),
+        base: asset_base.to_owned(),
     })
 }
 
@@ -432,6 +446,18 @@ pub fn install(release: &Release, current: &str, data_dir: &Path, user_agent: &s
         return Err(UpdateError::Checksum);
     }
     let exe = std::env::current_exe().map_err(io)?;
+    // Linux : le paquet .deb. Installé par le système (programme dans /usr) : le paquet est
+    // installé avec les droits d'administration (demandés par le système) ; sinon le
+    // binaire est sorti du paquet et remplace l'actuel, comme sous Windows.
+    #[cfg(unix)]
+    let bytes = if release.asset_name.ends_with(".deb") {
+        if exe.starts_with("/usr/") {
+            return install_deb_system(release, &bytes, current, data_dir);
+        }
+        binary_from_deb(&bytes, &release.base, data_dir)?
+    } else {
+        bytes
+    };
     let dir = update_dir(data_dir);
     std::fs::create_dir_all(&dir).map_err(io)?;
     let backup = dir.join(format!("backup-{current}.bin"));
@@ -471,6 +497,44 @@ pub fn install(release: &Release, current: &str, data_dir: &Path, user_agent: &s
     std::env::set_var(crate::instance::RESTART_ENV, "1");
     log::info!("Mise à jour {} -> {} installée, redémarrage requis", current, release.version);
     Ok(())
+}
+
+/// Installe le paquet avec `pkexec apt-get install` (fenêtre de mot de passe du système).
+/// Pas de retour en arrière automatique : la version précédente reste installable par apt.
+#[cfg(unix)]
+fn install_deb_system(release: &Release, bytes: &[u8], current: &str, data_dir: &Path) -> Result<(), UpdateError> {
+    let dir = update_dir(data_dir);
+    std::fs::create_dir_all(&dir).map_err(io)?;
+    let deb = dir.join(&release.asset_name);
+    std::fs::write(&deb, bytes).map_err(io)?;
+    let status = std::process::Command::new("pkexec")
+        .args(["apt-get", "install", "-y", "--allow-downgrades"])
+        .arg(&deb)
+        .status()
+        .map_err(io)?;
+    let _ = std::fs::remove_file(&deb);
+    if !status.success() {
+        return Err(UpdateError::Io(format!("apt-get : code {}", status.code().unwrap_or(-1))));
+    }
+    std::env::set_var(crate::instance::RESTART_ENV, "1");
+    log::info!("Mise à jour {} -> {} installée par le paquet, redémarrage requis", current, release.version);
+    Ok(())
+}
+
+/// Binaire `/usr/bin/<base>` contenu dans un paquet .deb (outils dpkg du système).
+#[cfg(unix)]
+fn binary_from_deb(deb: &[u8], base: &str, data_dir: &Path) -> Result<Vec<u8>, UpdateError> {
+    let dir = update_dir(data_dir);
+    std::fs::create_dir_all(&dir).map_err(io)?;
+    let path = dir.join("update.deb");
+    std::fs::write(&path, deb).map_err(io)?;
+    let script = format!("dpkg-deb --fsys-tarfile \"$1\" | tar -xO ./usr/bin/{base}");
+    let out = std::process::Command::new("sh").args(["-c", &script, "sh"]).arg(&path).output().map_err(io)?;
+    let _ = std::fs::remove_file(&path);
+    if !out.status.success() || out.stdout.len() < 1024 {
+        return Err(UpdateError::NoAsset);
+    }
+    Ok(out.stdout)
 }
 
 /// État au démarrage.
@@ -583,7 +647,7 @@ mod tests {
     fn release_selection() {
         let r = release_from_tag("v0.4.0", "rusty_x", "rusty_x", "0.3.9").unwrap();
         assert_eq!(r.version, "0.4.0");
-        assert_eq!(r.asset_url, asset_url(ORG, "rusty_x", "v0.4.0", &asset_name("rusty_x")));
+        assert_eq!(r.asset_url, asset_url(ORG, "rusty_x", "v0.4.0", &asset_name_for("rusty_x", "v0.4.0")));
         assert_eq!(r.sums_url, asset_url(ORG, "rusty_x", "v0.4.0", "SHA256SUMS"));
         assert!(release_from_tag("v0.3.9", "r", "r", "0.3.9").is_none()); // identique
         assert!(release_from_tag("v0.3.0", "r", "r", "0.3.9").is_none()); // plus ancienne
@@ -622,10 +686,38 @@ mod tests {
         assert!(parse_version(&tag).is_some(), "tag: {tag}");
     }
 
+    /// Linux avec les outils dpkg : le binaire sort intact d'un vrai paquet .deb.
+    #[cfg(unix)]
+    #[test]
+    fn binary_is_extracted_from_a_real_deb() {
+        if std::process::Command::new("dpkg-deb").arg("--version").output().is_err() {
+            return; // système sans dpkg : rien à vérifier
+        }
+        let dir = std::env::temp_dir().join(format!("rk_deb_{}", std::process::id()));
+        let root = dir.join("root");
+        std::fs::create_dir_all(root.join("usr/bin")).unwrap();
+        std::fs::create_dir_all(root.join("DEBIAN")).unwrap();
+        let content: Vec<u8> = (0..4096u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(root.join("usr/bin/rusty_t"), &content).unwrap();
+        std::fs::write(root.join("DEBIAN/control"), "Package: rusty-t
+Version: 1.0.0
+Architecture: amd64
+Maintainer: t <t@example.invalid>
+Description: t
+").unwrap();
+        let deb = dir.join("t.deb");
+        assert!(std::process::Command::new("dpkg-deb").args(["--build", "--root-owner-group"]).arg(&root).arg(&deb).output().unwrap().status.success());
+        let bytes = std::fs::read(&deb).unwrap();
+        assert_eq!(binary_from_deb(&bytes, "rusty_t", &dir).unwrap(), content);
+        assert!(binary_from_deb(&bytes, "autre", &dir).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn asset_names_follow_convention() {
-        let n = asset_name("rusty_bssh");
-        assert!(n == "rusty_bssh.exe" || n == "rusty_bssh-linux-x86_64");
+        let n = asset_name_for("rusty_bssh", "v0.12.1");
+        assert!(n == "rusty_bssh.exe" || n == "rusty-bssh_0.12.1_amd64.deb", "{n}");
+        assert_eq!(deb_name("rusty_share", "0.7.0"), "rusty-share_0.7.0_amd64.deb");
     }
 
     #[test]
