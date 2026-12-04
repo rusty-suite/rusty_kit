@@ -8,6 +8,8 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.12.0] - 2026-12-04
+
 ### Ajouté
 - `rusty_server::service` : **mode service** des serveurs de la suite : tâche planifiée au démarrage (compte système, relance en cas d'échec, définie en XML) sous Windows, service systemd sous Linux ; lancement sans fenêtre (`--serve --data <dossier>`), fichier d'état écrit par le serveur et lu par l'interface ; installer / retirer / redémarrer avec les droits d'administration demandés au système (UAC, `pkexec`).
 - `rusty_ui::service_panel` : panneau commun « Mode service » (état, Installer, Redémarrer, Retirer).
