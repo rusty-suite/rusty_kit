@@ -6,7 +6,8 @@
 //! - [`tls`] : certificat HTTPS auto-signé créé au premier démarrage, avec son empreinte ;
 //! - [`mdns`] : annonce du serveur sur le réseau local (`<machine>.local`, services DNS-SD) ;
 //! - [`net`] : cartes réseau et adresses de l'ordinateur, nom de machine valide pour le DNS ;
-//! - [`web`] : en-têtes de sécurité des pages, échappement HTML et des adresses.
+//! - [`web`] : en-têtes de sécurité des pages, échappement HTML et des adresses ;
+//! - [`splash`] : animation d'ouverture des vues web (logo du programme), une fois par navigateur.
 //!
 //! Le serveur HTTP lui-même (routes) reste dans chaque programme : ce crate ne fournit que
 //! ce qui doit être identique partout, pour que la sécurité soit la même dans toute la suite.
@@ -14,5 +15,6 @@
 pub mod auth;
 pub mod mdns;
 pub mod net;
+pub mod splash;
 pub mod tls;
 pub mod web;
