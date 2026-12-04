@@ -8,6 +8,8 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.11.0] - 2026-12-04
+
 ### Ajouté
 - `rusty_server::splash` : **animation d'ouverture des vues web** (logo du programme qui apparaît, nom, fondu), une fois par navigateur, respectant `prefers-reduced-motion` ; halo à la teinte du programme. Charte : section « Animation d'ouverture des vues web ».
 
