@@ -41,3 +41,17 @@ Ce sont les quatre seuls statuts possibles. Ils sont identiques à ceux du bouto
 | F tracé + orbite | 2,4 s / 1,6 s |
 | Transitions de contrôles (slider, bouton) | 0,18 à 0,2 s |
 | Clignement de l'œil du mot de passe | 140 ms |
+
+## Animation d'ouverture des vues web
+
+Les programmes qui offrent une vue web (rusty_checklist, rusty_share…) ouvrent leur page
+d'accueil par la même animation : le **logo du programme** apparaît en grandissant avec un
+léger quart de tour, son nom monte en dessous, puis le tout s'efface (environ 1,6 s).
+
+- Une seule fois par navigateur (cookie `<programme>_splash`), jamais pendant le travail.
+- Jamais si le système demande moins d'animations (`prefers-reduced-motion`).
+- Elle ne bloque rien : la page est déjà chargée dessous.
+- Halo du logo à la teinte du programme (`--splash-glow`).
+
+Implémentation commune : `rusty_server::splash` (`CSS`, `html` / `html_with_glow`,
+`first_visit`, `seen_cookie`).
