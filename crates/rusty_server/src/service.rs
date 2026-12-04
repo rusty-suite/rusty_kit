@@ -1,0 +1,362 @@
+//! Mode service des serveurs de la suite (standard Rusty Suite) : le serveur tourne sans
+//! fenêtre, démarre avec l'ordinateur et redémarre seul après une panne.
+//!
+//! - Windows : tâche planifiée « au démarrage », compte système, relance en cas d'échec
+//!   (définie par un fichier XML : aucun problème de guillemets dans les chemins).
+//! - Linux : service systemd, exécuté sous le compte de la personne qui l'installe (mêmes
+//!   données que l'interface).
+//!
+//! Le programme est lancé avec [`SERVE_ARG`] et [`DATA_ARG`] `<dossier>` : il utilise le même
+//! dossier de données que l'interface, quel que soit le compte du service. Pendant qu'il
+//! tourne, il écrit un **fichier d'état** ([`write_status`], toutes les [`HEARTBEAT`]) que
+//! l'interface lit ([`status`]) : en marche, depuis quand, à quelles adresses.
+//!
+//! Installer, retirer et redémarrer demandent les droits d'administration (UAC sous Windows,
+//! `pkexec` sous Linux) : une fenêtre du système le demande, jamais en silence.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Argument qui lance le serveur sans fenêtre.
+pub const SERVE_ARG: &str = "--serve";
+/// Argument qui donne le dossier de données (suivi du chemin).
+pub const DATA_ARG: &str = "--data";
+/// Fréquence d'écriture du fichier d'état.
+pub const HEARTBEAT: Duration = Duration::from_secs(10);
+/// Au-delà, un fichier d'état non rafraîchi veut dire : le service ne tourne plus.
+const STALE_AFTER: u64 = 35;
+/// Nom du fichier d'état, dans le dossier de données.
+const STATUS_FILE: &str = "service-status.toml";
+/// Dossier des tâches planifiées de la suite (Windows).
+const TASK_FOLDER: &str = "Rusty Suite";
+
+/// Un programme serveur de la suite installable en service.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Service {
+    /// Identifiant du programme (`rusty_share`) : nom de la tâche ou du service.
+    pub id: String,
+    /// Nom affiché (`Rusty Share`).
+    pub display: String,
+    pub exe: PathBuf,
+    pub data_dir: PathBuf,
+}
+
+/// État lu par l'interface.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum State {
+    NotInstalled,
+    /// Installé, mais le serveur ne tourne pas (arrêté, en échec ou en cours de démarrage).
+    Stopped,
+    Running(Status),
+}
+
+/// Contenu du fichier d'état écrit par le serveur en service.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Status {
+    pub pid: u32,
+    /// Démarrage et dernière écriture (secondes Unix).
+    pub started: u64,
+    pub updated: u64,
+    /// Adresses où la vue web répond.
+    #[serde(default)]
+    pub urls: Vec<String>,
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Lancé en service ? (arguments de la ligne de commande) ; renvoie le dossier de données imposé.
+pub fn serve_args(args: &[String]) -> Option<Option<PathBuf>> {
+    if !args.iter().any(|a| a == SERVE_ARG) {
+        return None;
+    }
+    let data = args.iter().position(|a| a == DATA_ARG).and_then(|i| args.get(i + 1)).map(PathBuf::from);
+    Some(data)
+}
+
+/// Écrit (ou rafraîchit) le fichier d'état ; `started` reste celui du premier appel.
+pub fn write_status(data_dir: &Path, started: u64, urls: &[String]) -> std::io::Result<()> {
+    let s = Status { pid: std::process::id(), started, updated: now(), urls: urls.to_vec() };
+    let text = toml::to_string(&s).map_err(std::io::Error::other)?;
+    let tmp = data_dir.join(format!("{STATUS_FILE}.tmp"));
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(tmp, data_dir.join(STATUS_FILE))
+}
+
+/// Supprime le fichier d'état (arrêt propre du serveur en service).
+pub fn clear_status(data_dir: &Path) {
+    let _ = std::fs::remove_file(data_dir.join(STATUS_FILE));
+}
+
+/// Démarre l'écriture périodique du fichier d'état (fil en arrière-plan) ; renvoie l'heure de départ.
+pub fn start_heartbeat(data_dir: PathBuf, urls: Vec<String>) -> u64 {
+    let started = now();
+    let _ = write_status(&data_dir, started, &urls);
+    std::thread::spawn(move || loop {
+        std::thread::sleep(HEARTBEAT);
+        let _ = write_status(&data_dir, started, &urls);
+    });
+    started
+}
+
+/// Fichier d'état récent (le serveur en service tourne).
+fn fresh_status(data_dir: &Path, at: u64) -> Option<Status> {
+    let s: Status = toml::from_str(&std::fs::read_to_string(data_dir.join(STATUS_FILE)).ok()?).ok()?;
+    (at.saturating_sub(s.updated) <= STALE_AFTER).then_some(s)
+}
+
+impl Service {
+    pub fn new(id: &str, display: &str, exe: PathBuf, data_dir: PathBuf) -> Self {
+        Self { id: id.to_string(), display: display.to_string(), exe, data_dir }
+    }
+
+    /// Service du programme en cours (exécutable actuel).
+    pub fn current(id: &str, display: &str, data_dir: &Path) -> Option<Self> {
+        Some(Self::new(id, display, std::env::current_exe().ok()?, data_dir.to_path_buf()))
+    }
+
+    /// Arguments du serveur en service.
+    pub fn args(&self) -> Vec<String> {
+        vec![SERVE_ARG.into(), DATA_ARG.into(), self.data_dir.display().to_string()]
+    }
+
+    /// État actuel : installé ? en marche (fichier d'état récent) ?
+    pub fn state(&self) -> State {
+        if let Some(s) = fresh_status(&self.data_dir, now()) {
+            return State::Running(s);
+        }
+        if self.installed() {
+            State::Stopped
+        } else {
+            State::NotInstalled
+        }
+    }
+
+    // ── Windows ──────────────────────────────────────────────────────────────
+
+    /// Nom complet de la tâche planifiée.
+    pub fn task_name(&self) -> String {
+        format!("{TASK_FOLDER}\\{}", self.id)
+    }
+
+    /// Définition XML de la tâche : au démarrage, compte système, sans limite de durée,
+    /// relance toutes les minutes en cas d'échec, une seule instance.
+    pub fn task_xml(&self) -> String {
+        let x = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+        let args = self.args().iter().map(|a| if a.contains(' ') { format!("\"{a}\"") } else { a.clone() }).collect::<Vec<_>>().join(" ");
+        let dir = self.exe.parent().map(|p| p.display().to_string()).unwrap_or_default();
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>{desc}</Description></RegistrationInfo>
+  <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>{cmd}</Command><Arguments>{args}</Arguments><WorkingDirectory>{dir}</WorkingDirectory></Exec></Actions>
+</Task>
+"#,
+            desc = x(&format!("{} (Rusty Suite)", self.display)),
+            cmd = x(&self.exe.display().to_string()),
+            args = x(&args),
+            dir = x(&dir),
+        )
+    }
+
+    // ── Linux ────────────────────────────────────────────────────────────────
+
+    /// Nom de l'unité systemd.
+    pub fn unit_name(&self) -> String {
+        format!("rusty-suite-{}.service", self.id.replace('_', "-"))
+    }
+
+    /// Unité systemd : sous le compte `user`, relance en cas d'échec, après le réseau.
+    pub fn unit_file(&self, user: &str) -> String {
+        let q = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
+        let exec = std::iter::once(q(&self.exe.display().to_string())).chain(self.args().iter().map(|a| q(a))).collect::<Vec<_>>().join(" ");
+        format!(
+            "[Unit]\nDescription={} (Rusty Suite)\nAfter=network-online.target\nWants=network-online.target\n\n\
+             [Service]\nType=simple\nUser={user}\nExecStart={exec}\nRestart=on-failure\nRestartSec=10\n\n\
+             [Install]\nWantedBy=multi-user.target\n",
+            self.display
+        )
+    }
+
+    // ── Actions ──────────────────────────────────────────────────────────────
+
+    /// Le service est-il installé ?
+    pub fn installed(&self) -> bool {
+        #[cfg(windows)]
+        {
+            quiet("schtasks", &["/Query", "/TN", &self.task_name()]).is_ok_and(|s| s.success())
+        }
+        #[cfg(not(windows))]
+        {
+            std::path::Path::new("/etc/systemd/system").join(self.unit_name()).is_file()
+        }
+    }
+
+    /// Installe et démarre le service (droits d'administration demandés).
+    pub fn install(&self) -> Result<(), String> {
+        #[cfg(windows)]
+        {
+            let xml = self.data_dir.join("service-task.xml");
+            // UTF-16 avec marque d'ordre : ce que schtasks attend pour un fichier XML.
+            let mut bytes = vec![0xFF, 0xFE];
+            bytes.extend(self.task_xml().encode_utf16().flat_map(|u| u.to_le_bytes()));
+            std::fs::write(&xml, bytes).map_err(|e| e.to_string())?;
+            let tn = self.task_name();
+            let xml_s = xml.display().to_string();
+            let r = elevated(&[&["schtasks", "/Create", "/TN", &tn, "/XML", &xml_s, "/F"], &["schtasks", "/Run", "/TN", &tn]]);
+            let _ = std::fs::remove_file(xml);
+            r
+        }
+        #[cfg(not(windows))]
+        {
+            let user = std::env::var("USER").map_err(|_| "compte inconnu".to_string())?;
+            let tmp = self.data_dir.join("service.unit");
+            std::fs::write(&tmp, self.unit_file(&user)).map_err(|e| e.to_string())?;
+            let unit = format!("/etc/systemd/system/{}", self.unit_name());
+            let tmp_s = tmp.display().to_string();
+            let r = elevated(&[&["install", "-m", "644", &tmp_s, &unit], &["systemctl", "daemon-reload"], &["systemctl", "enable", "--now", &self.unit_name()]]);
+            let _ = std::fs::remove_file(tmp);
+            r
+        }
+    }
+
+    /// Arrête et retire le service.
+    pub fn uninstall(&self) -> Result<(), String> {
+        #[cfg(windows)]
+        let r = {
+            let tn = self.task_name();
+            elevated(&[&["schtasks", "/End", "/TN", &tn], &["schtasks", "/Delete", "/TN", &tn, "/F"]])
+        };
+        #[cfg(not(windows))]
+        let r = {
+            let unit = format!("/etc/systemd/system/{}", self.unit_name());
+            elevated(&[&["systemctl", "disable", "--now", &self.unit_name()], &["rm", "-f", &unit], &["systemctl", "daemon-reload"]])
+        };
+        clear_status(&self.data_dir);
+        r
+    }
+
+    /// Redémarre le service (après un changement de réglages, par exemple).
+    pub fn restart(&self) -> Result<(), String> {
+        #[cfg(windows)]
+        {
+            let tn = self.task_name();
+            elevated(&[&["schtasks", "/End", "/TN", &tn], &["schtasks", "/Run", "/TN", &tn]])
+        }
+        #[cfg(not(windows))]
+        {
+            elevated(&[&["systemctl", "restart", &self.unit_name()]])
+        }
+    }
+}
+
+/// Lance une commande sans fenêtre et attend son code de sortie (Windows).
+#[cfg(windows)]
+fn quiet(program: &str, args: &[&str]) -> std::io::Result<std::process::ExitStatus> {
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd.status()
+}
+
+/// Exécute des commandes avec les droits d'administration, dans l'ordre, en une seule
+/// demande (une fenêtre UAC ou `pkexec`) ; la première qui échoue arrête la suite.
+fn elevated(commands: &[&[&str]]) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        // Script PowerShell élevé : chaque commande, arrêt au premier code non nul.
+        let quote = |s: &str| format!("'{}'", s.replace('\'', "''"));
+        let body = commands
+            .iter()
+            .map(|c| format!("& {} {}; if ($LASTEXITCODE -ne 0) {{ exit $LASTEXITCODE }}", quote(c[0]), c[1..].iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ")))
+            .collect::<Vec<_>>()
+            .join("; ");
+        let inner = format!("{body}; exit 0");
+        let outer = format!(
+            "$p = Start-Process -FilePath powershell -ArgumentList @('-NoProfile','-WindowStyle','Hidden','-Command',{}) -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode",
+            quote(&inner)
+        );
+        match quiet("powershell", &["-NoProfile", "-WindowStyle", "Hidden", "-Command", &outer]) {
+            Ok(s) if s.success() => Ok(()),
+            Ok(s) => Err(format!("code {}", s.code().unwrap_or(-1))),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+        let script = commands.iter().map(|c| c.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(" && ");
+        match std::process::Command::new("pkexec").args(["sh", "-c", &script]).status() {
+            Ok(s) if s.success() => Ok(()),
+            Ok(s) => Err(format!("code {}", s.code().unwrap_or(-1))),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn svc() -> Service {
+        Service::new("rusty_share", "Rusty Share", PathBuf::from("C:/Apps/Rusty Suite/rusty_share.exe"), PathBuf::from("C:/Apps/Rusty Suite/rusty_share-data"))
+    }
+
+    #[test]
+    fn serve_arguments_are_recognised() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(serve_args(&a(&["x"])), None);
+        assert_eq!(serve_args(&a(&["--serve"])), Some(None));
+        assert_eq!(serve_args(&a(&["--serve", "--data", "D:/d"])), Some(Some(PathBuf::from("D:/d"))));
+        assert_eq!(svc().args(), ["--serve", "--data", "C:/Apps/Rusty Suite/rusty_share-data"]);
+    }
+
+    #[test]
+    fn task_definition_runs_at_boot_as_system_with_quoted_paths() {
+        let x = svc().task_xml();
+        assert!(x.contains("<BootTrigger>") && x.contains("<UserId>S-1-5-18</UserId>") && x.contains("<RestartOnFailure>"));
+        assert!(x.contains("<Command>C:/Apps/Rusty Suite/rusty_share.exe</Command>"));
+        // Chemin avec espace : entre guillemets (échappés en XML).
+        assert!(x.contains("--serve --data &quot;C:/Apps/Rusty Suite/rusty_share-data&quot;"), "{x}");
+        assert_eq!(svc().task_name(), "Rusty Suite\\rusty_share");
+    }
+
+    #[test]
+    fn systemd_unit_runs_as_the_user_and_restarts() {
+        let u = svc().unit_file("alice");
+        assert!(u.contains("User=alice") && u.contains("Restart=on-failure") && u.contains("WantedBy=multi-user.target"));
+        assert!(u.contains("ExecStart=\"C:/Apps/Rusty Suite/rusty_share.exe\" \"--serve\""));
+        assert_eq!(svc().unit_name(), "rusty-suite-rusty-share.service");
+    }
+
+    #[test]
+    fn status_file_tells_if_the_service_runs() {
+        let dir = std::env::temp_dir().join(format!("rs_service_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(fresh_status(&dir, now()), None);
+        write_status(&dir, 100, &["https://srv.local:8443".into()]).unwrap();
+        let s = fresh_status(&dir, now()).expect("état récent");
+        assert_eq!((s.pid, s.started, s.urls.len()), (std::process::id(), 100, 1));
+        // Plus rafraîchi depuis longtemps : le service ne tourne plus.
+        assert_eq!(fresh_status(&dir, now() + STALE_AFTER + 5), None);
+        clear_status(&dir);
+        assert_eq!(fresh_status(&dir, now()), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
