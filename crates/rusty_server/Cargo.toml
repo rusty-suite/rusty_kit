@@ -20,3 +20,6 @@ mdns-sd = "0.13"
 netdev = "0.31"
 axum = { version = "0.8", default-features = false }
 percent-encoding = "2"
+# Fichier d'état du mode service
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
