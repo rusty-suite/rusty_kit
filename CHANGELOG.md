@@ -8,6 +8,11 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.14.0] - 2026-12-04
+
+### Ajouté
+- `rusty_core::secret` : secrets enregistrés chiffrés pour le compte de l'utilisateur sur ce poste (`protect` / `unprotect`) — Windows : DPAPI ; autres systèmes : AES-256-GCM, clé aléatoire hors du dossier de données (`~/.config/rusty-suite/secret.key`, droits 600). Pour mémoriser une connexion sans garder le mot de passe en clair.
+
 ## [0.13.0] - 2026-12-04
 
 ### Modifié
