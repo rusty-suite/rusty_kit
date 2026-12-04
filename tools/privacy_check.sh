@@ -39,8 +39,10 @@ fi
 
 # Dossier personnel de n'importe quel compte (Linux, Windows, macOS). Les profils
 # système de Windows (Default, Public, All Users) ne désignent personne : ignorés.
+# « /home/ » doit commencer un chemin (début, ou caractère qui n'appartient pas à un nom) :
+# des routes web voisines comme « /api/home/api/leave » ne sont pas un dossier personnel.
 generic_hits() {
-  grep -a -o -E '/home/[A-Za-z0-9._-]+|[A-Za-z]:[\\/]Users[\\/][A-Za-z0-9._ -]+' "$1" \
+  grep -a -o -E '(^|[^A-Za-z0-9._-])/home/[A-Za-z0-9._-]+|[A-Za-z]:[\\/]Users[\\/][A-Za-z0-9._ -]+' "$1" \
     | grep -v -i -E '[\\/](Default|Public|All Users|Default User)$' \
     | wc -l
 }
