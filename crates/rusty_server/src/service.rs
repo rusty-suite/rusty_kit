@@ -262,6 +262,87 @@ impl Service {
     }
 }
 
+/// Action sur le service, demandée depuis l'interface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Install,
+    Restart,
+    Uninstall,
+}
+
+/// Intervalle de relecture de l'état par l'interface.
+pub const POLL_EVERY: Duration = Duration::from_secs(5);
+
+/// Côté interface : lit l'état en arrière-plan (toutes les [`POLL_EVERY`]) et exécute les
+/// actions sans bloquer la fenêtre (la demande de droits peut attendre la personne).
+/// À appeler à chaque image : [`Controller::tick`].
+pub struct Controller {
+    service: Service,
+    state: Option<State>,
+    state_rx: Option<std::sync::mpsc::Receiver<State>>,
+    action_rx: Option<std::sync::mpsc::Receiver<(Action, Result<(), String>)>>,
+    last_poll: Option<std::time::Instant>,
+}
+
+impl Controller {
+    pub fn new(service: Service) -> Self {
+        Self { service, state: None, state_rx: None, action_rx: None, last_poll: None }
+    }
+
+    /// Dernier état lu (`None` : pas encore lu).
+    pub fn state(&self) -> Option<&State> {
+        self.state.as_ref()
+    }
+
+    /// Une action est en cours.
+    pub fn busy(&self) -> bool {
+        self.action_rx.is_some()
+    }
+
+    /// Relève l'état et les actions terminées ; relance une lecture si elle date.
+    /// Renvoie l'action qui vient de se terminer et son résultat.
+    pub fn tick(&mut self) -> Option<(Action, Result<(), String>)> {
+        if let Some(s) = self.state_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.state = Some(s);
+            self.state_rx = None;
+        }
+        let done = self.action_rx.as_ref().and_then(|rx| rx.try_recv().ok());
+        if done.is_some() {
+            self.action_rx = None;
+            self.last_poll = None; // nouvel état tout de suite
+        }
+        let due = self.last_poll.is_none_or(|t| t.elapsed() >= POLL_EVERY);
+        if due && self.state_rx.is_none() && self.action_rx.is_none() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let svc = self.service.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(svc.state());
+            });
+            self.state_rx = Some(rx);
+            self.last_poll = Some(std::time::Instant::now());
+        }
+        done
+    }
+
+    /// Lance une action en arrière-plan (ignorée si une autre est en cours).
+    pub fn run(&mut self, action: Action) {
+        if self.action_rx.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let svc = self.service.clone();
+        std::thread::spawn(move || {
+            let r = match action {
+                Action::Install => svc.install(),
+                Action::Restart => svc.restart(),
+                Action::Uninstall => svc.uninstall(),
+            };
+            let _ = tx.send((action, r));
+        });
+        self.action_rx = Some(rx);
+    }
+}
+
 /// Lance une commande sans fenêtre et attend son code de sortie (Windows).
 #[cfg(windows)]
 fn quiet(program: &str, args: &[&str]) -> std::io::Result<std::process::ExitStatus> {
@@ -357,6 +438,32 @@ mod tests {
         assert_eq!(fresh_status(&dir, now() + STALE_AFTER + 5), None);
         clear_status(&dir);
         assert_eq!(fresh_status(&dir, now()), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn controller_reads_the_state_in_the_background() {
+        let dir = std::env::temp_dir().join(format!("rs_ctrl_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Programme jamais installé : « non installé » ; avec un fichier d'état récent : en marche.
+        let svc = Service::new("rusty_test_jamais_installe", "Test", PathBuf::from("x"), dir.clone());
+        let mut c = Controller::new(svc);
+        assert!(c.state().is_none() && !c.busy());
+        let wait = |c: &mut Controller| {
+            for _ in 0..200 {
+                c.tick();
+                if c.state().is_some() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        wait(&mut c);
+        assert_eq!(c.state(), Some(&State::NotInstalled));
+        write_status(&dir, 7, &[]).unwrap();
+        let mut c2 = Controller::new(Service::new("rusty_test_jamais_installe", "Test", PathBuf::from("x"), dir.clone()));
+        wait(&mut c2);
+        assert!(matches!(c2.state(), Some(State::Running(s)) if s.started == 7));
         let _ = std::fs::remove_dir_all(dir);
     }
 }
