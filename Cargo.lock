@@ -3004,6 +3004,7 @@ dependencies = [
  "chrono",
  "dirs",
  "log",
+ "ring",
  "serde",
  "serde_json",
  "sha2",

@@ -21,4 +21,8 @@ ureq = { version = "2", features = ["json", "tls"] }
 # Intégration à l'explorateur (module shell) : registre de l'utilisateur, notification.
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Security_Cryptography"] }
+
+# Secrets enregistrés (module secret) : AES-256-GCM hors Windows (Windows : DPAPI).
+[target.'cfg(not(windows))'.dependencies]
+ring = "0.17"
