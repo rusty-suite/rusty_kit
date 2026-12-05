@@ -1,0 +1,24 @@
+/* Cloche de notifications (rusty_server::notify) : couleurs reprises des variables de la page
+   quand elles existent (--panel, --border, --text, --muted, --rust), sinon valeurs de la charte. */
+.rs-bell { position: relative; display: inline-flex; align-items: center; }
+.rs-bell-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: 999px; background: transparent; border: 1px solid transparent; color: var(--text, #e5e7eb); cursor: pointer; }
+.rs-bell-btn:hover { border-color: var(--border, #334155); }
+.rs-bell-badge { position: absolute; top: -2px; right: -2px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; box-sizing: border-box; }
+.rs-bell-ring svg { animation: rs-bell-ring 1s ease-in-out 5; transform-origin: 50% 10%; }
+@keyframes rs-bell-ring { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(9deg); } 60% { transform: rotate(-6deg); } 75% { transform: rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .rs-bell-ring svg { animation: none; } }
+.rs-bell-panel, .rs-bell-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 50; background: var(--panel, #111827); color: var(--text, #e5e7eb); border: 1px solid var(--border, #334155); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+.rs-bell-panel { width: min(360px, calc(100vw - 24px)); max-height: min(70vh, 480px); display: flex; flex-direction: column; overflow: hidden; }
+.rs-bell-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border, #334155); }
+.rs-bell-head strong { flex: 1; }
+.rs-bell-head button, .rs-bell-menu button { font: inherit; font-size: .85em; background: transparent; color: var(--rust, #e8743b); border: 0; cursor: pointer; padding: 2px 4px; }
+.rs-bell-gear { color: var(--muted, #94a3b8); text-decoration: none; font-size: 1.1em; }
+.rs-bell-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.rs-bell-list li { display: grid; gap: 2px; padding: 9px 12px; border-bottom: 1px solid var(--border, #334155); overflow-wrap: anywhere; }
+.rs-bell-list li.rs-unread { background: rgba(232, 116, 59, .08); border-left: 3px solid var(--rust, #e8743b); }
+.rs-bell-list a { color: inherit; }
+.rs-bell-list small { color: var(--muted, #94a3b8); font-size: .78em; }
+.rs-bell-empty { margin: 0; padding: 16px 12px; color: var(--muted, #94a3b8); text-align: center; }
+.rs-bell-menu { min-width: 200px; display: grid; padding: 6px; }
+.rs-bell-menu a, .rs-bell-menu button { display: block; text-align: left; padding: 7px 8px; border-radius: 6px; color: var(--text, #e5e7eb); text-decoration: none; }
+.rs-bell-menu a:hover, .rs-bell-menu button:hover { background: var(--raised, #1a2333); }

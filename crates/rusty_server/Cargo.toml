@@ -23,3 +23,7 @@ percent-encoding = "2"
 # Fichier d'état du mode service
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
+# Espace compte : codes temporaires (HMAC-SHA1, RFC 6238), notifications en JSON
+hmac = "0.12"
+sha1 = "0.10"
+serde_json = "1"
