@@ -8,6 +8,8 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.15.0] - 2026-12-05
+
 ### Ajouté
 - `rusty_server::profile` : espace compte des serveurs (e-mail, image de profil PNG / JPEG / WebP reconnue par son contenu, 512 Ko au plus, secret de double authentification, réglages des notifications par type ; profil par défaut minimal, suit le renommage et la suppression des comptes).
 - `rusty_server::totp` : double authentification par code temporaire (RFC 6238, 6 chiffres / 30 s, fenêtre ±1 pas, un code ne sert qu'une fois), secret base32 et adresse `otpauth://` pour les applications d'authentification.
