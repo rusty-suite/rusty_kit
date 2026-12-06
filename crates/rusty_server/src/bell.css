@@ -1,6 +1,9 @@
 /* Cloche de notifications (rusty_server::notify) : couleurs reprises des variables de la page
    quand elles existent (--panel, --border, --text, --muted, --rust), sinon valeurs de la charte. */
 .rs-bell { position: relative; display: inline-flex; align-items: center; }
+/* Panneau et menu fermés : `hidden` doit l'emporter sur leur `display` (sinon les deux
+   s'affichaient l'un sur l'autre en permanence). */
+.rs-bell [hidden] { display: none !important; }
 .rs-bell-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: 999px; background: transparent; border: 1px solid transparent; color: var(--text, #e5e7eb); cursor: pointer; }
 .rs-bell-btn:hover { border-color: var(--border, #334155); }
 .rs-bell-badge { position: absolute; top: -2px; right: -2px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; box-sizing: border-box; }
