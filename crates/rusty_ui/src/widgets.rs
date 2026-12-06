@@ -237,24 +237,31 @@ impl ActionButton {
 pub fn slider2(ui: &mut Ui, on: &mut bool, value_text: &str) -> Response {
     ui.horizontal(|ui| {
         ui.label(Text::Body.rich(value_text).color(t::TEXT_SECONDARY));
-        let (rect, mut response) = ui.allocate_exact_size(Vec2::new(34.0, 20.0), Sense::click());
-        response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, *on, value_text));
-        let keys = response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::ArrowRight));
-        if response.clicked() || keys {
-            *on = !*on;
-            response.mark_changed();
-        }
-        let k = ui.ctx().animate_bool_with_time(response.id, *on, 0.18);
-        let bg = lerp_color(t::SLIDER_OFF, t::ACCENT_RUST, k);
-        ui.painter().rect_filled(rect, radius(t::RADIUS_LG), bg);
-        let x = egui::lerp(rect.left() + 10.0..=rect.right() - 10.0, k);
-        ui.painter().circle_filled(egui::pos2(x, rect.center().y), 7.0, t::STATUS_IDLE);
-        if response.has_focus() {
-            paint_focus(ui, rect, t::RADIUS_LG);
-        }
-        response.on_hover_cursor(CursorIcon::PointingHand)
+        switch(ui, on, value_text)
     })
     .inner
+}
+
+/// Piste seule du slider 2 positions (34 × 20 px), sans libellé : pour les composants qui
+/// posent leurs propres libellés de part et d'autre (sélecteur Local ⇄ Serveur…).
+/// `name` sert à l'accessibilité.
+pub fn switch(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
+    let (rect, mut response) = ui.allocate_exact_size(Vec2::new(34.0, 20.0), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), *on, name));
+    let keys = response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::ArrowRight));
+    if response.clicked() || keys {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let k = ui.ctx().animate_bool_with_time(response.id, *on, 0.18);
+    let bg = lerp_color(t::SLIDER_OFF, t::ACCENT_RUST, k);
+    ui.painter().rect_filled(rect, radius(t::RADIUS_LG), bg);
+    let x = egui::lerp(rect.left() + 10.0..=rect.right() - 10.0, k);
+    ui.painter().circle_filled(egui::pos2(x, rect.center().y), 7.0, t::STATUS_IDLE);
+    if response.has_focus() {
+        paint_focus(ui, rect, t::RADIUS_LG);
+    }
+    response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// Slider 3 positions (52 × 20 px) : `value` vaut 0, 1 ou 2.

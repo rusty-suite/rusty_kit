@@ -111,9 +111,34 @@ pub struct StatusInfo<'a> {
     pub version: &'a str,
 }
 
+/// Élément propre à l'application dans la barre d'état (serveur connecté, dernier
+/// enregistrement…) : icône facultative et texte, en mono si c'est une adresse ou une heure.
+pub struct StatusExtra<'a> {
+    pub icon: Option<&'a str>,
+    pub icon_color: Color32,
+    pub text: &'a str,
+    pub mono: bool,
+    /// Infobulle ; un élément avec infobulle est cliquable.
+    pub hover: Option<&'a str>,
+}
+
+/// Réponse de [`status_bar_with`].
+#[derive(Debug, PartialEq, Eq)]
+pub struct StatusResponse {
+    pub action: ChromeAction,
+    /// Élément supplémentaire cliqué.
+    pub extra: Option<usize>,
+}
+
 /// Barre d'état (fiche StatusBar). Renvoie `ChromeAction::Update` au clic sur la mise à jour.
 pub fn status_bar(ctx: &Context, s: &StatusInfo<'_>) -> ChromeAction {
+    status_bar_with(ctx, s, &[]).action
+}
+
+/// Barre d'état avec les éléments propres à l'application, placés après les langues.
+pub fn status_bar_with(ctx: &Context, s: &StatusInfo<'_>, extras: &[StatusExtra<'_>]) -> StatusResponse {
     let mut action = ChromeAction::None;
+    let mut extra_clicked = None;
     let kit = texts(ctx);
     let panel = egui::TopBottomPanel::bottom("rusty_ui::statusbar")
         .exact_height(t::STATUSBAR_HEIGHT)
@@ -132,6 +157,25 @@ pub fn status_bar(ctx: &Context, s: &StatusInfo<'_>) -> ChromeAction {
                 }
                 ui.separator();
                 ui.label(Text::Caption.rich(s.languages).color(t::TEXT_SECONDARY));
+                for (i, e) in extras.iter().enumerate() {
+                    ui.separator();
+                    let r = ui
+                        .horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = t::SPACE_1;
+                            if let Some(icon) = e.icon {
+                                ui.label(crate::icons::rich(icon, 13.0).color(e.icon_color));
+                            }
+                            let style = if e.mono { Text::MonoSmall } else { Text::Caption };
+                            ui.label(style.rich(e.text).color(t::TEXT_SECONDARY));
+                        })
+                        .response;
+                    if let Some(h) = e.hover {
+                        let r = ui.interact(r.rect, ui.id().with(("rusty_ui::status_extra", i)), Sense::click()).on_hover_text(h).on_hover_cursor(CursorIcon::PointingHand);
+                        if r.clicked() {
+                            extra_clicked = Some(i);
+                        }
+                    }
+                }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.label(Text::MonoSmall.rich(format!("v{}", s.version)).color(t::TEXT_MUTED));
                     if let Some(v) = s.update {
@@ -148,7 +192,7 @@ pub fn status_bar(ctx: &Context, s: &StatusInfo<'_>) -> ChromeAction {
             });
         });
     crate::keyboard::register_rect(ctx, crate::keyboard::Zone::Status, panel.response.rect);
-    action
+    StatusResponse { action, extra: extra_clicked }
 }
 
 // ── Menu latéral (page « plusieurs outils ») ─────────────────────────────────
@@ -159,9 +203,24 @@ pub struct SidebarItem<'a> {
     pub label: &'a str,
 }
 
+/// Section du menu avec ses marques : nombre (`count`, en mono à droite : documents ouverts…)
+/// et alerte (`alert` non lues : pastille rouge avec le nombre, point rouge menu réduit).
+pub struct SidebarEntry<'a> {
+    pub icon: &'a str,
+    pub label: &'a str,
+    pub count: Option<usize>,
+    pub alert: usize,
+}
+
 /// Menu latéral réductible (fiche Sidebar). `collapsed` est mémorisé par l'application
 /// dans ses réglages.
 pub fn sidebar(ctx: &Context, logo: &mut Logo, info: &AppInfo, items: &[SidebarItem<'_>], selected: &mut usize, collapsed: &mut bool) -> ChromeAction {
+    let entries: Vec<SidebarEntry> = items.iter().map(|i| SidebarEntry { icon: i.icon, label: i.label, count: None, alert: 0 }).collect();
+    sidebar_entries(ctx, logo, info, &entries, selected, collapsed)
+}
+
+/// Menu latéral dont les sections portent un nombre ou une alerte (voir [`SidebarEntry`]).
+pub fn sidebar_entries(ctx: &Context, logo: &mut Logo, info: &AppInfo, items: &[SidebarEntry<'_>], selected: &mut usize, collapsed: &mut bool) -> ChromeAction {
     let mut action = ChromeAction::None;
     let kit = texts(ctx);
     let width = if *collapsed { t::SIDEBAR_COLLAPSED } else { t::SIDEBAR_WIDTH };
@@ -197,7 +256,9 @@ pub fn sidebar(ctx: &Context, logo: &mut Logo, info: &AppInfo, items: &[SidebarI
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     for (i, item) in items.iter().enumerate() {
-                        if menu_item(ui, item.icon, item.label, i == *selected, *collapsed).clicked() {
+                        let r = menu_item(ui, item.icon, item.label, i == *selected, *collapsed);
+                        paint_marks(ui, r.rect, item.count, item.alert, *collapsed);
+                        if r.clicked() {
                             *selected = i;
                         }
                     }
@@ -214,6 +275,29 @@ pub fn sidebar(ctx: &Context, logo: &mut Logo, info: &AppInfo, items: &[SidebarI
         });
     crate::keyboard::register_rect(ctx, crate::keyboard::Zone::Menu, panel.response.rect);
     action
+}
+
+/// Nombre et alerte d'une section du menu (menu ouvert : à droite ; réduit : point rouge
+/// en haut à droite de l'icône).
+fn paint_marks(ui: &Ui, rect: egui::Rect, count: Option<usize>, alert: usize, collapsed: bool) {
+    let p = ui.painter();
+    if collapsed {
+        if alert > 0 {
+            p.circle_filled(egui::pos2(rect.center().x + 9.0, rect.top() + 9.0), 4.0, t::DANGER);
+        }
+        return;
+    }
+    let right = rect.right() - t::SPACE_3;
+    if alert > 0 {
+        let text = if alert > 99 { "99+".to_string() } else { alert.to_string() };
+        let g = p.layout_no_wrap(text, Text::Caption.font(), Color32::WHITE);
+        let w = (g.size().x + 8.0).max(18.0);
+        let pill = egui::Rect::from_center_size(egui::pos2(right - w / 2.0, rect.center().y), Vec2::new(w, 18.0));
+        p.rect_filled(pill, radius(9.0), t::DANGER);
+        p.galley(pill.center() - g.size() / 2.0, g, Color32::WHITE);
+    } else if let Some(n) = count {
+        p.text(egui::pos2(right, rect.center().y), egui::Align2::RIGHT_CENTER, n.to_string(), Text::MonoSmall.font(), t::TEXT_MUTED);
+    }
 }
 
 /// Élément du menu : 34 px, icône 16 px ; actif = fond bg-raised, texte 600, trait orange 3 px.
@@ -245,6 +329,12 @@ fn menu_item(ui: &mut Ui, icon: &str, label: &str, active: bool, collapsed: bool
 /// Barre d'outils de la page « plusieurs outils » : titre de la section à gauche, actions
 /// de l'application à droite, séparateur, puis rouage Paramètres tout à droite.
 pub fn toolbar(ctx: &Context, title: &str, actions: impl FnOnce(&mut Ui)) -> ChromeAction {
+    toolbar_titled(ctx, title, None, actions)
+}
+
+/// Barre d'outils dont le titre est suivi d'un badge (nature du document ouvert : modèle,
+/// copie, partagée…).
+pub fn toolbar_titled(ctx: &Context, title: &str, badge: Option<(&str, crate::marks::BadgeKind)>, actions: impl FnOnce(&mut Ui)) -> ChromeAction {
     let mut action = ChromeAction::None;
     let panel = egui::TopBottomPanel::top("rusty_ui::toolbar")
         .exact_height(t::HEADER_HEIGHT)
@@ -252,6 +342,9 @@ pub fn toolbar(ctx: &Context, title: &str, actions: impl FnOnce(&mut Ui)) -> Chr
         .show(ctx, |ui| {
             ui.horizontal_centered(|ui| {
                 ui.label(Text::Heading.rich(title).color(t::TEXT_PRIMARY));
+                if let Some((text, kind)) = badge {
+                    crate::marks::badge(ui, text, kind);
+                }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let kit = texts(ui.ctx());
                     if icon_button_sized(ui, crate::icons::GEAR, &kit.settings, 18.0).clicked() {

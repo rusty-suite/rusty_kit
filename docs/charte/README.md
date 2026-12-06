@@ -17,6 +17,7 @@ Charte commune à toutes les applications de la suite Rusty Suite (github.com/ru
    - **06 Fonctionnalités obligatoires** : ce que chaque application doit embarquer.
    - **07 Implémentation egui** : correspondance entre la charte et le code Rust.
    - **08 Ressources et code** : éléments du logo séparés et crate `rusty_logo`.
+   - **12 Explorateur et éditeur de pages** : applications qui trouvent des documents (local ou serveur) et les modifient sous forme de feuilles.
 4. La fiche de chaque composant (onglet Composants) avant de l'utiliser.
 
 ## Principes

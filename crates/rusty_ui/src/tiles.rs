@@ -22,6 +22,12 @@ const TILE_HEIGHT: f32 = 76.0;
 /// Affiche les vignettes sur toute la largeur disponible ; renvoie `true` si le choix a
 /// changé. Clavier : Tab pour aller d'une vignette à l'autre, Entrée ou Espace pour choisir.
 pub fn choice_tiles(ui: &mut Ui, selected: &mut usize, tiles: &[Tile]) -> bool {
+    choice_tiles_with(ui, selected, tiles, &[])
+}
+
+/// Comme [`choice_tiles`], avec des vignettes indisponibles : `disabled[i]` donne la raison
+/// (affichée au survol) ; la vignette est grisée et ne peut pas être choisie.
+pub fn choice_tiles_with(ui: &mut Ui, selected: &mut usize, tiles: &[Tile], disabled: &[Option<&str>]) -> bool {
     let before = *selected;
     if tiles.is_empty() {
         return false;
@@ -31,9 +37,11 @@ pub fn choice_tiles(ui: &mut Ui, selected: &mut usize, tiles: &[Tile]) -> bool {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
         for (i, tile) in tiles.iter().enumerate() {
-            let (rect, response) = ui.allocate_exact_size(Vec2::new(width, TILE_HEIGHT), Sense::click());
-            response.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, *selected == i, tile.label));
-            if response.clicked() {
+            let reason = disabled.get(i).copied().flatten();
+            let sense = if reason.is_some() { Sense::hover() } else { Sense::click() };
+            let (rect, response) = ui.allocate_exact_size(Vec2::new(width, TILE_HEIGHT), sense);
+            response.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, reason.is_none(), *selected == i, tile.label));
+            if response.clicked() && reason.is_none() {
                 *selected = i;
             }
             if !ui.is_rect_visible(rect) {
@@ -58,7 +66,13 @@ pub fn choice_tiles(ui: &mut Ui, selected: &mut usize, tiles: &[Tile]) -> bool {
             if response.has_focus() {
                 paint_focus(ui, rect, t::RADIUS_LG);
             }
-            response.on_hover_cursor(CursorIcon::PointingHand);
+            if let Some(r) = reason {
+                // Voile : la vignette reste lisible mais visiblement indisponible.
+                ui.painter().rect_filled(rect, radius(t::RADIUS_LG), crate::theme::black(0.45));
+                response.on_hover_text(r);
+            } else {
+                response.on_hover_cursor(CursorIcon::PointingHand);
+            }
         }
     });
     *selected != before
