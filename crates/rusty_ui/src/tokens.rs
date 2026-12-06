@@ -31,6 +31,12 @@ pub const ACCENT_RUST: Color32 = Color32::from_rgb(249, 115, 22);
 pub const ACCENT_RUST_HOVER: Color32 = Color32::from_rgb(251, 138, 60);
 /// Action principale pressée.
 pub const ACCENT_RUST_ACTIVE: Color32 = Color32::from_rgb(234, 88, 12);
+/// Fond teinté orange : badge « Ma copie », zone de dépôt survolée.
+pub const ACCENT_RUST_BG: Color32 = Color32::from_rgb(42, 26, 14);
+/// Bordure teintée orange (badge « Ma copie »).
+pub const ACCENT_RUST_BORDER: Color32 = Color32::from_rgb(124, 61, 18);
+/// Texte orange clair posé sur accent-rust-bg.
+pub const ACCENT_RUST_TEXT: Color32 = Color32::from_rgb(253, 186, 116);
 /// Anneau de focus clavier (2 px, décalage 2 px), info.
 pub const ACCENT_TEAL: Color32 = Color32::from_rgb(20, 184, 166);
 /// Liens, hash, chemins détectés, boutons discrets.
@@ -51,6 +57,8 @@ pub const PROGRESS: Color32 = Color32::from_rgb(56, 189, 248);
 pub const SUCCESS_BG: Color32 = Color32::from_rgb(15, 42, 28);
 /// Bordure de la bannière de réussite.
 pub const SUCCESS_BORDER: Color32 = Color32::from_rgb(31, 107, 62);
+/// Texte vert clair posé sur success-bg (badges).
+pub const SUCCESS_TEXT: Color32 = Color32::from_rgb(134, 239, 172);
 /// Fond de la bannière d'erreur et du bouton destructif.
 pub const DANGER_BG: Color32 = Color32::from_rgb(42, 20, 22);
 /// Bordure de la bannière d'erreur.
@@ -61,10 +69,26 @@ pub const DANGER_TEXT: Color32 = Color32::from_rgb(252, 165, 165);
 pub const WARNING_BG: Color32 = Color32::from_rgb(42, 36, 16);
 /// Bordure de la bannière d'avertissement.
 pub const WARNING_BORDER: Color32 = Color32::from_rgb(107, 90, 22);
+/// Texte jaune clair posé sur warning-bg (badges).
+pub const WARNING_TEXT: Color32 = Color32::from_rgb(253, 224, 71);
 /// Fond de la bannière d'information.
 pub const INFO_BG: Color32 = Color32::from_rgb(14, 38, 36);
 /// Bordure de la bannière d'information.
 pub const INFO_BORDER: Color32 = Color32::from_rgb(28, 95, 88);
+/// Feuille de papier d'un éditeur de pages (rendu d'impression, même en thème sombre).
+pub const PAPER: Color32 = Color32::from_rgb(255, 255, 255);
+/// Texte imprimé sur paper.
+pub const INK: Color32 = Color32::from_rgb(29, 35, 48);
+/// Texte secondaire imprimé sur paper (notes, numéros de page, lignes terminées).
+pub const INK_MUTED: Color32 = Color32::from_rgb(107, 114, 128);
+/// Filets et soulignés sur paper.
+pub const PAPER_RULE: Color32 = Color32::from_rgb(217, 221, 228);
+/// Survol d'une ligne sur paper (mode édition).
+pub const PAPER_HOVER: Color32 = Color32::from_rgb(241, 245, 249);
+/// Fond de la ligne en cours de modification sur paper.
+pub const PAPER_EDIT: Color32 = Color32::from_rgb(240, 253, 250);
+/// Poignée de déplacement d'une ligne dans la marge de paper.
+pub const PAPER_HANDLE: Color32 = Color32::from_rgb(196, 201, 210);
 /// Schéma clavier uniquement : zone 1 Menu.
 pub const ZONE_MENU: Color32 = Color32::from_rgb(56, 189, 248);
 /// Schéma clavier uniquement : zone 2 Barre d'outils.
@@ -155,6 +179,28 @@ pub const SIDEBAR_WIDTH: f32 = 208.0;
 pub const SIDEBAR_COLLAPSED: f32 = 56.0;
 /// Largeur max du contenu d'une page une tâche.
 pub const CONTENT_MAX: f32 = 720.0;
+/// Hauteur d'un badge de nature (pilule).
+pub const BADGE_HEIGHT: f32 = 20.0;
+/// Hauteur d'une rangée de l'arbre d'un explorateur.
+pub const TREE_ROW: f32 = 28.0;
+/// Hauteur d'une rangée du tableau d'un explorateur.
+pub const TABLE_ROW: f32 = 38.0;
+/// Hauteur de la barre d'un explorateur (source, fil d'Ariane, recherche).
+pub const EXPLORER_BAR: f32 = 48.0;
+/// Largeur de la colonne arbre d'un explorateur.
+pub const TREE_WIDTH: f32 = 232.0;
+/// Largeur de la colonne aperçu d'un explorateur.
+pub const PREVIEW_WIDTH: f32 = 300.0;
+/// Hauteur de la rangée d'onglets d'un éditeur de pages.
+pub const TABS_ROW: f32 = 42.0;
+/// Hauteur de la rangée d'outils d'un éditeur de pages.
+pub const TOOLS_ROW: f32 = 46.0;
+/// Largeur par défaut de la colonne Plan / Pages (réglable 160 à 280).
+pub const OUTLINE_WIDTH: f32 = 200.0;
+/// Largeur du panneau contextuel droit d'un éditeur de pages.
+pub const PROPS_WIDTH: f32 = 280.0;
+/// Écart entre deux feuilles dans la zone des pages.
+pub const PAGE_GAP: f32 = 18.0;
 
 // ── Ombres (décalage y, flou, opacité du noir) ───────────────────────────
 /// Notifications.
