@@ -8,6 +8,8 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.16.0] - 2026-12-06
+
 ### Ajouté
 - `rusty_ui::notify` : **cloche de notifications** (`bell_button` : pastille rouge du nombre de non lues, « 99+ », oscillation pendant `RING_SECS` = 5 s) et **bouton de dépôt de fichier** (`drop_button` : bouton de la charte qui s'allume en pointillés `accent-teal` dès qu'un fichier est glissé sur la fenêtre, passe en orange au-dessus de lui avec « Relâcher pour charger », et renvoie les fichiers lâchés dessus). Mêmes concepts que la cloche et la zone d'image de la vue web (`rusty_server`).
 
