@@ -8,6 +8,11 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Ajouté
+- Jetons : badges (`accent-rust-bg`, `-border`, `-text`, `success-text`, `warning-text`), papier (`paper`, `ink`, `ink-muted`, `paper-rule`, `paper-hover`, `paper-edit`, `paper-handle`) et mesures de l'explorateur et de l'éditeur ; section 12 de la charte et fiches des composants.
+- Menu latéral avec nombres et alertes (`sidebar_entries`), barre d'outils avec badge (`toolbar_titled`), éléments propres à l'application dans la barre d'état (`status_bar_with`), vignettes indisponibles avec leur raison (`choice_tiles_with`), `switch`, `button_menu`, `button_wide`.
+- **Explorateur et éditeur de pages** (charte, section 12) : `rusty_ui::explorer` (sélecteur de source Local ⇄ Serveur, fil d'Ariane replié au-delà de 4 segments, puce du serveur, arbre, tableau d'un dossier qui masque ses dernières colonnes quand la place manque, bandeau de dépôt, aperçu), `rusty_ui::page_editor` (onglets de documents, sliders légendés, zoom, onglets Plan / Pages, entrées du plan, palette d'insertion, actions de l'élément choisi, feuilles, poignées, barre d'insertion), `rusty_ui::marks` (badges de nature, barres de progression, puces de filtre, boutons d'état, étapes d'un assistant) et `rusty_ui::panes` (bandes et colonnes de la zone de travail).
+
 ## [0.16.0] - 2026-12-06
 
 ### Ajouté

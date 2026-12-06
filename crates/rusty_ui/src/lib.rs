@@ -5,13 +5,17 @@
 //! aucune couleur ni taille n'est écrite en dur dans une application.
 
 pub mod chrome;
+pub mod explorer;
 pub mod feedback;
 pub mod fields;
 pub mod help;
 pub mod files;
 pub mod icons;
 pub mod keyboard;
+pub mod marks;
 pub mod notify;
+pub mod page_editor;
+pub mod panes;
 pub mod service;
 pub mod texts;
 pub mod tiles;
@@ -27,11 +31,12 @@ pub use fields::*;
 pub use files::*;
 pub use help::{help_window, shortcut_hint, KeyHelp};
 pub use keyboard::{Zone, Zones};
+pub use marks::{badge, filter_chip, mini_progress, segmented_bar, state_button, steps_indicator, BadgeKind};
 pub use notify::{bell_button, drop_button, DropButton, RING_SECS};
 pub use service::{service_panel, ServiceAction, ServiceLabels, ServiceView};
 pub use texts::{set_texts, texts, KitTexts};
 pub use theme::{install, Text};
-pub use tiles::{choice_tiles, Tile};
+pub use tiles::{choice_tiles, choice_tiles_with, Tile};
 pub use widgets::*;
 pub use windows::*;
 

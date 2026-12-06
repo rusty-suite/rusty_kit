@@ -77,12 +77,20 @@ fn palette(kind: ButtonKind, hovered: bool, pressed: bool, enabled: bool) -> Pal
 
 /// Dessine un bouton dont la largeur suit le texte (padding 12 px, minimum 64 px, hauteur 30 px).
 fn draw_button(ui: &mut Ui, icon: Option<&str>, label: &str, kind: ButtonKind, enabled: bool, fill_override: Option<Color32>, text_override: Option<Color32>) -> Response {
+    draw_button_full(ui, icon, label, None, kind, enabled, fill_override, text_override, 0.0)
+}
+
+/// Bouton complet : icône à gauche, libellé, icône à droite (flèche d'un menu).
+#[allow(clippy::too_many_arguments)]
+fn draw_button_full(ui: &mut Ui, icon: Option<&str>, label: &str, trailing: Option<&str>, kind: ButtonKind, enabled: bool, fill_override: Option<Color32>, text_override: Option<Color32>, min_width: f32) -> Response {
     let font = if kind == ButtonKind::Primary { Text::LabelStrong.font() } else { Text::Label.font() };
     let galley = ui.painter().layout_no_wrap(label.to_owned(), font.clone(), Color32::WHITE);
     // Icône 14 px à gauche, écart 6 px (fiche Button).
     let icon_galley = icon.map(|i| ui.painter().layout_no_wrap(i.to_owned(), crate::icons::font(14.0), Color32::WHITE));
     let icon_w = icon_galley.as_ref().map_or(0.0, |g| g.size().x + 6.0);
-    let width = (galley.size().x + icon_w + 2.0 * t::SPACE_3).max(t::BUTTON_MIN_WIDTH);
+    let trail_galley = trailing.map(|i| ui.painter().layout_no_wrap(i.to_owned(), crate::icons::font(12.0), Color32::WHITE));
+    let trail_w = trail_galley.as_ref().map_or(0.0, |g| g.size().x + 6.0);
+    let width = (galley.size().x + icon_w + trail_w + 2.0 * t::SPACE_3).max(t::BUTTON_MIN_WIDTH).max(min_width);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, t::CONTROL_HEIGHT), sense);
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, label));
@@ -93,7 +101,7 @@ fn draw_button(ui: &mut Ui, icon: Option<&str>, label: &str, kind: ButtonKind, e
         if let Some(f) = fill_override { p.fill = f; }
         if let Some(c) = text_override { p.text = c; }
         ui.painter().rect(rect, radius(t::RADIUS_MD), p.fill, p.stroke, StrokeKind::Inside);
-        let content_w = galley.size().x + icon_w;
+        let content_w = galley.size().x + icon_w + trail_w;
         let mut x = rect.center().x - content_w / 2.0;
         if let Some(g) = icon_galley {
             let y = rect.center().y - g.size().y / 2.0;
@@ -101,7 +109,12 @@ fn draw_button(ui: &mut Ui, icon: Option<&str>, label: &str, kind: ButtonKind, e
             x += g.size().x + 6.0;
         }
         let y = rect.center().y - galley.size().y / 2.0;
+        let label_w = galley.size().x;
         ui.painter().galley_with_override_text_color(egui::pos2(x, y), galley, p.text);
+        if let Some(g) = trail_galley {
+            let y = rect.center().y - g.size().y / 2.0;
+            ui.painter().galley_with_override_text_color(egui::pos2(x + label_w + 6.0, y), g, p.text);
+        }
         if response.has_focus() {
             paint_focus(ui, rect, t::RADIUS_MD);
         }
@@ -120,6 +133,17 @@ pub fn button(ui: &mut Ui, label: &str, kind: ButtonKind) -> Response {
 /// Bouton avec icône (constante de [`crate::icons`]) à gauche du texte.
 pub fn button_icon(ui: &mut Ui, icon: &str, label: &str, kind: ButtonKind) -> Response {
     draw_button(ui, Some(icon), label, kind, true, None, None)
+}
+
+/// Bouton qui ouvre un menu (« Exporter ▾ ») : icône, libellé, flèche vers le bas.
+pub fn button_menu(ui: &mut Ui, icon: &str, label: &str, kind: ButtonKind) -> Response {
+    draw_button_full(ui, Some(icon), label, Some(crate::icons::phosphor::CARET_DOWN), kind, true, None, None, 0.0)
+}
+
+/// Bouton avec icône de largeur donnée (au moins celle du texte) : boutons pleine largeur
+/// d'un panneau (aperçu d'un explorateur…). `enabled` faux : grisé.
+pub fn button_wide(ui: &mut Ui, icon: &str, label: &str, kind: ButtonKind, width: f32, enabled: bool) -> Response {
+    draw_button_full(ui, Some(icon), label, None, kind, enabled, None, None, width)
 }
 
 /// Bouton désactivable.
@@ -237,24 +261,31 @@ impl ActionButton {
 pub fn slider2(ui: &mut Ui, on: &mut bool, value_text: &str) -> Response {
     ui.horizontal(|ui| {
         ui.label(Text::Body.rich(value_text).color(t::TEXT_SECONDARY));
-        let (rect, mut response) = ui.allocate_exact_size(Vec2::new(34.0, 20.0), Sense::click());
-        response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, *on, value_text));
-        let keys = response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::ArrowRight));
-        if response.clicked() || keys {
-            *on = !*on;
-            response.mark_changed();
-        }
-        let k = ui.ctx().animate_bool_with_time(response.id, *on, 0.18);
-        let bg = lerp_color(t::SLIDER_OFF, t::ACCENT_RUST, k);
-        ui.painter().rect_filled(rect, radius(t::RADIUS_LG), bg);
-        let x = egui::lerp(rect.left() + 10.0..=rect.right() - 10.0, k);
-        ui.painter().circle_filled(egui::pos2(x, rect.center().y), 7.0, t::STATUS_IDLE);
-        if response.has_focus() {
-            paint_focus(ui, rect, t::RADIUS_LG);
-        }
-        response.on_hover_cursor(CursorIcon::PointingHand)
+        switch(ui, on, value_text)
     })
     .inner
+}
+
+/// Piste seule du slider 2 positions (34 × 20 px), sans libellé : pour les composants qui
+/// posent leurs propres libellés de part et d'autre (sélecteur Local ⇄ Serveur…).
+/// `name` sert à l'accessibilité.
+pub fn switch(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
+    let (rect, mut response) = ui.allocate_exact_size(Vec2::new(34.0, 20.0), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), *on, name));
+    let keys = response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::ArrowRight));
+    if response.clicked() || keys {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let k = ui.ctx().animate_bool_with_time(response.id, *on, 0.18);
+    let bg = lerp_color(t::SLIDER_OFF, t::ACCENT_RUST, k);
+    ui.painter().rect_filled(rect, radius(t::RADIUS_LG), bg);
+    let x = egui::lerp(rect.left() + 10.0..=rect.right() - 10.0, k);
+    ui.painter().circle_filled(egui::pos2(x, rect.center().y), 7.0, t::STATUS_IDLE);
+    if response.has_focus() {
+        paint_focus(ui, rect, t::RADIUS_LG);
+    }
+    response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// Slider 3 positions (52 × 20 px) : `value` vaut 0, 1 ou 2.
