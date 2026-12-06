@@ -8,6 +8,8 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.17.0] - 2026-12-06
+
 ### Ajouté
 - Jetons : badges (`accent-rust-bg`, `-border`, `-text`, `success-text`, `warning-text`), papier (`paper`, `ink`, `ink-muted`, `paper-rule`, `paper-hover`, `paper-edit`, `paper-handle`) et mesures de l'explorateur et de l'éditeur ; section 12 de la charte et fiches des composants.
 - Menu latéral avec nombres et alertes (`sidebar_entries`), barre d'outils avec badge (`toolbar_titled`), éléments propres à l'application dans la barre d'état (`status_bar_with`), vignettes indisponibles avec leur raison (`choice_tiles_with`), `switch`, `button_menu`, `button_wide`.
