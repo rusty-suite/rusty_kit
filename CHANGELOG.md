@@ -8,6 +8,8 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.15.1] - 2026-12-06
+
 ### Ajouté
 - `rusty_server::profile` : zone de l'image de profil (`avatar_drop_html`, `AVATAR_JS`, `AVATAR_CSS`) — image actuelle, bouton de la charte, glisser-déposer (la zone change d'aspect quand un fichier est glissé sur la page, puis au-dessus d'elle), envoi immédiat et image remplacée sur la page sans la recharger.
 
