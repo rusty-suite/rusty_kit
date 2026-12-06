@@ -1,0 +1,13 @@
+/* Zone de l'image de profil (rusty_server::profile) : couleurs de la page si elles existent. */
+.rs-avatar-drop { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px; border: 2px dashed var(--border, #334155); border-radius: 12px; transition: border-color .15s, background .15s; }
+.rs-avatar-drop.drag { border-color: var(--teal, #2dd4bf); background: rgba(45, 212, 191, .06); }
+.rs-avatar-drop.over { border-color: var(--rust, #e8743b); background: rgba(232, 116, 59, .12); }
+.rs-avatar-drop.busy { opacity: .6; }
+.rs-avatar-img { width: 96px; height: 96px; border-radius: 999px; object-fit: cover; border: 1px solid var(--border, #334155); background: var(--raised, #1a2333); }
+.rs-avatar-side { display: grid; gap: 6px; min-width: 200px; flex: 1; }
+.rs-avatar-pick { justify-self: start; cursor: pointer; font: inherit; font-weight: 600; color: var(--text, #e5e7eb); background: var(--raised, #1a2333); border: 1px solid var(--border, #334155); border-radius: 8px; padding: 7px 14px; }
+.rs-avatar-drop.drag .rs-avatar-pick { background: var(--rust, #e8743b); border-color: var(--rust, #e8743b); color: #fff; }
+.rs-avatar-hint { color: var(--muted, #94a3b8); font-size: .88em; }
+.rs-avatar-msg { font-size: .88em; color: var(--ok, #22c55e); min-height: 1.2em; }
+.rs-avatar-msg.bad { color: var(--bad, #ef4444); }
+.rs-avatar-drop input[type=file] { display: none; }

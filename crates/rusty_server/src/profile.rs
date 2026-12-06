@@ -13,6 +13,43 @@ use std::path::{Path, PathBuf};
 /// Taille maximale d'une image de profil.
 pub const AVATAR_MAX: usize = 512 * 1024;
 
+/// Script de la zone de l'image de profil (servi par le programme, par exemple
+/// `/static/avatar.js`) : glisser-déposer, bouton, envoi immédiat, image remplacée sur la page.
+pub const AVATAR_JS: &str = include_str!("avatar.js");
+/// Styles de la zone (à inclure dans la feuille du programme).
+pub const AVATAR_CSS: &str = include_str!("avatar.css");
+
+/// Textes de la zone de l'image, déjà traduits par le programme.
+pub struct AvatarTexts<'a> {
+    pub pick: &'a str,
+    pub hint: &'a str,
+    pub ok: &'a str,
+    pub err_type: &'a str,
+    pub err_size: &'a str,
+}
+
+/// Zone de l'image de profil : image actuelle (`image_url`, vide : aucune), bouton de la charte
+/// et dépôt d'un fichier ; envoi en `multipart` vers `upload_url` (champs `csrf` et `image`).
+pub fn avatar_drop_html(upload_url: &str, image_url: &str, has_image: bool, csrf: &str, t: &AvatarTexts) -> String {
+    use crate::web::esc;
+    format!(
+        "<div class=\"rs-avatar-drop\" data-upload=\"{up}\" data-image=\"{img}\" data-csrf=\"{csrf}\" data-ok=\"{ok}\" data-err-type=\"{et}\" data-err-size=\"{es}\">\
+         <img class=\"rs-avatar-img\" src=\"{src}\" alt=\"\"{hidden}>\
+         <div class=\"rs-avatar-side\"><button type=\"button\" class=\"rs-avatar-pick\">{pick}</button><span class=\"rs-avatar-hint\">{hint}</span><span class=\"rs-avatar-msg\" role=\"status\"></span></div>\
+         <input type=\"file\" accept=\"image/png,image/jpeg,image/webp\"></div>",
+        up = esc(upload_url),
+        img = esc(image_url),
+        src = if has_image { esc(image_url) } else { String::new() },
+        hidden = if has_image { "" } else { " hidden" },
+        csrf = esc(csrf),
+        ok = esc(t.ok),
+        et = esc(t.err_type),
+        es = esc(t.err_size),
+        pick = esc(t.pick),
+        hint = esc(t.hint),
+    )
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -198,6 +235,14 @@ mod tests {
         p4.remove(&dir, "anne.m");
         assert!(Profiles::avatar(&dir, "anne.m").is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn avatar_zone_escapes_and_hides_missing_image() {
+        let t = AvatarTexts { pick: "Choisir", hint: "ou glisser <ici>", ok: "ok", err_type: "type", err_size: "taille" };
+        let h = avatar_drop_html("/account/avatar", "/account/avatar/anne", false, "jeton", &t);
+        assert!(h.contains("rs-avatar-drop") && h.contains(" hidden>") && h.contains("&lt;ici&gt;") && h.contains("data-csrf=\"jeton\""));
+        assert!(avatar_drop_html("/u", "/i", true, "c", &t).contains("src=\"/i\""));
     }
 
     #[test]
