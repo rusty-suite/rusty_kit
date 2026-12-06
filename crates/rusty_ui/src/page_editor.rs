@@ -233,7 +233,10 @@ pub fn side_tabs(ui: &mut Ui, selected: &mut usize, tabs: &[(&str, &str)]) -> bo
             }
             let font = if on { Text::LabelStrong.font() } else { Text::Label.font() };
             let color = if on { t::TEXT_PRIMARY } else { t::TEXT_SECONDARY };
-            ui.painter().text(rect.center(), Align2::CENTER_CENTER, format!("{icon}  {label}"), font, color);
+            let g = ui.painter().layout_no_wrap(label.to_string(), font, color);
+            let x = rect.center().x - (g.size().x + 20.0) / 2.0;
+            ui.painter().text(Pos2::new(x + 7.0, rect.center().y), Align2::CENTER_CENTER, *icon, crate::icons::font(14.0), color);
+            ui.painter().galley(Pos2::new(x + 20.0, rect.center().y - g.size().y / 2.0), g, color);
             if r.has_focus() {
                 paint_focus(ui, rect, t::RADIUS_MD);
             }
@@ -311,21 +314,27 @@ pub fn keys_hint(ui: &mut Ui, text: &str) {
 pub fn insert_palette(ui: &mut Ui, items: &[(&str, &str)]) -> Option<usize> {
     let mut out = None;
     let gap = t::SPACE_1 + 2.0;
-    let w = ((ui.available_width() - gap) / 2.0).max(60.0);
-    for (row, pair) in items.chunks(2).enumerate() {
+    // Deux colonnes si chaque libellé y tient en entier, sinon une seule (jamais de « … »).
+    let half = ((ui.available_width() - gap) / 2.0).max(60.0);
+    let widest = items.iter().map(|(_, l)| ui.painter().layout_no_wrap(l.to_string(), Text::Label.font(), t::TEXT_PRIMARY).size().x).fold(0.0, f32::max);
+    let cols = if widest + 2.0 * t::SPACE_3 + 22.0 <= half { 2 } else { 1 };
+    let w = if cols == 2 { half } else { ui.available_width() };
+    for (row, pair) in items.chunks(cols).enumerate() {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
             for (k, (icon, label)) in pair.iter().enumerate() {
                 let (rect, r) = ui.allocate_exact_size(Vec2::new(w, t::CONTROL_HEIGHT), Sense::click());
                 let hot = r.hovered() || r.has_focus();
                 ui.painter().rect(rect, radius(t::RADIUS_MD), if hot { t::BG_INPUT } else { t::BG_RAISED }, Stroke::new(1.0, t::BORDER_STRONG), StrokeKind::Inside);
-                let g = crate::fields::elided(ui, &format!("{icon}  {label}"), Text::Label.font(), w - 2.0 * t::SPACE_3);
-                ui.painter().galley_with_override_text_color(Pos2::new(rect.left() + t::SPACE_3, rect.center().y - g.size().y / 2.0), g, t::TEXT_PRIMARY);
+                // Icône dans la police des icônes, libellé dans celle du texte (coupé au besoin).
+                ui.painter().text(Pos2::new(rect.left() + t::SPACE_3 + 7.0, rect.center().y), Align2::CENTER_CENTER, *icon, crate::icons::font(14.0), t::TEXT_PRIMARY);
+                let g = crate::fields::elided(ui, label, Text::Label.font(), w - 2.0 * t::SPACE_3 - 22.0);
+                ui.painter().galley_with_override_text_color(Pos2::new(rect.left() + t::SPACE_3 + 22.0, rect.center().y - g.size().y / 2.0), g, t::TEXT_PRIMARY);
                 if r.has_focus() {
                     paint_focus(ui, rect, t::RADIUS_MD);
                 }
                 if r.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                    out = Some(row * 2 + k);
+                    out = Some(row * cols + k);
                 }
             }
         });

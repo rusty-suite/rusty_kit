@@ -49,15 +49,28 @@ pub fn source_switch(ui: &mut Ui, server: &mut bool, available: bool, local: &st
     *server != before
 }
 
+/// Segments montrés au plus par le fil d'Ariane : au-delà, ceux du milieu deviennent « … »
+/// (le premier et les derniers restent : d'où l'on vient, où l'on est).
+const CRUMBS_MAX: usize = 4;
+
 /// Fil d'Ariane (fiche Breadcrumb) : segments cliquables en lien teal, séparés par ›, le
 /// dernier en gras. `mono` : chemin local en JetBrains Mono (charte : chemins en mono).
-/// Renvoie l'indice du segment cliqué.
+/// Un chemin long est replié : premier segment, « … » (chemin complet au survol), derniers
+/// segments. Renvoie l'indice du segment cliqué.
 pub fn breadcrumb(ui: &mut Ui, segments: &[&str], mono: bool) -> Option<usize> {
     let mut clicked = None;
+    let hidden = segments.len().saturating_sub(CRUMBS_MAX);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = t::SPACE_1;
         let last = segments.len().saturating_sub(1);
         for (i, seg) in segments.iter().enumerate() {
+            if hidden > 0 && (1..=hidden).contains(&i) {
+                if i == 1 {
+                    ui.label(crate::icons::rich(ph::CARET_RIGHT, 12.0).color(t::TEXT_MUTED));
+                    ui.label(Text::Body.rich("…").color(t::TEXT_MUTED)).on_hover_text(segments.join(" › "));
+                }
+                continue;
+            }
             if i > 0 {
                 ui.label(crate::icons::rich(ph::CARET_RIGHT, 12.0).color(t::TEXT_MUTED));
             }
@@ -172,7 +185,9 @@ pub fn tree_row(ui: &mut Ui, row: &TreeRow) -> TreeResponse {
     let mut toggled = false;
     let mut clicked = response.clicked();
     let indent = row.depth as f32 * 20.0;
-    let caret = Rect::from_min_size(Pos2::new(rect.left() + t::SPACE_2 + indent, rect.top()), Vec2::new(16.0, rect.height()));
+    // Feuille au premier niveau (accès rapide) : pas de place réservée à la flèche.
+    let caret_w = if row.expanded.is_none() && row.depth == 0 { 0.0 } else { 16.0 };
+    let caret = Rect::from_min_size(Pos2::new(rect.left() + t::SPACE_2 + indent, rect.top()), Vec2::new(caret_w, rect.height()));
     if row.expanded.is_some() && response.clicked() && response.interact_pointer_pos().is_some_and(|p| caret.contains(p)) {
         toggled = true;
         clicked = false;
@@ -197,7 +212,7 @@ pub fn tree_row(ui: &mut Ui, row: &TreeRow) -> TreeResponse {
             let icon = if open { ph::CARET_DOWN } else { ph::CARET_RIGHT };
             p.text(caret.center(), Align2::CENTER_CENTER, icon, crate::icons::font(12.0), t::TEXT_MUTED);
         }
-        let x_icon = caret.right() + t::SPACE_1 + 8.0;
+        let x_icon = caret.right() + if caret_w > 0.0 { t::SPACE_1 } else { 0.0 } + 8.0;
         p.text(Pos2::new(x_icon, rect.center().y), Align2::CENTER_CENTER, row.icon, crate::icons::font(16.0), row.icon_color);
         let count_w = if row.count.is_some() { 28.0 } else { 0.0 };
         let lock_w = if row.locked { 18.0 } else { 0.0 };
@@ -229,6 +244,9 @@ pub struct Column<'a> {
     pub title: &'a str,
     pub width: f32,
 }
+
+/// Largeur minimale de la colonne du nom avant de masquer des colonnes.
+const NAME_MIN: f32 = 120.0;
 
 /// Contenu d'une cellule.
 #[derive(Clone, Debug)]
@@ -273,6 +291,13 @@ pub struct TableEvents {
 pub fn file_table(ui: &mut Ui, id: &str, name_title: &str, columns: &[Column], rows: &[TableRow], selected: Option<usize>, mut menu: impl FnMut(&mut Ui, usize)) -> TableEvents {
     let mut ev = TableEvents::default();
     let gap = t::SPACE_2;
+    // Fenêtre étroite : les dernières colonnes disparaissent avant que le nom devienne illisible.
+    let room = ui.available_width() - 2.0 * t::SPACE_3 - 28.0 - gap;
+    let mut shown = columns.len();
+    while shown > 0 && room - columns[..shown].iter().map(|c| c.width + gap).sum::<f32>() < NAME_MIN {
+        shown -= 1;
+    }
+    let columns = &columns[..shown];
     let fixed: f32 = columns.iter().map(|c| c.width + gap).sum();
     egui::Frame::new()
         .fill(t::BG_PANEL)
