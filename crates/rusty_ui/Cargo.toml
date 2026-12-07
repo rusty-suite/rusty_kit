@@ -14,6 +14,10 @@ rusty_logo = { path = "../rusty_logo", features = ["egui"] }
 # Sceau officiel de signature (PNG) dans la fenêtre À propos.
 image = { version = "0.25", default-features = false, features = ["png"] }
 
+# Position du curseur pendant un glisser-déposer de fichiers (canvas::file_drag_pointer).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+
 [dev-dependencies]
 eframe.workspace = true
 serde_json = "1"

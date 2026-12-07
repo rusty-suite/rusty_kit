@@ -18,6 +18,7 @@ Charte commune à toutes les applications de la suite Rusty Suite (github.com/ru
    - **07 Implémentation egui** : correspondance entre la charte et le code Rust.
    - **08 Ressources et code** : éléments du logo séparés et crate `rusty_logo`.
    - **12 Explorateur et éditeur de pages** : applications qui trouvent des documents (local ou serveur) et les modifient sous forme de feuilles.
+   - **13 Retouche d'image, aperçu de rendu et installation** : applications qui produisent un contenu pour un autre logiciel (mode Image non destructif, rendu simulé par cible et vérifications, destinations d'installation) ; exemple : Rusty Signature.
 4. La fiche de chaque composant (onglet Composants) avant de l'utiliser.
 
 ## Principes
