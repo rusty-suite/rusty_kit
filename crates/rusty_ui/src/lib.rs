@@ -4,6 +4,7 @@
 //! Toutes les valeurs viennent de `docs/charte/tokens.json` (module [`tokens`] généré) ;
 //! aucune couleur ni taille n'est écrite en dur dans une application.
 
+pub mod canvas;
 pub mod chrome;
 pub mod explorer;
 pub mod feedback;

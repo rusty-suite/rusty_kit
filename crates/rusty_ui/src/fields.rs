@@ -36,6 +36,7 @@ fn recently_copied(ui: &Ui, id: Id) -> bool {
 // ── TextField ────────────────────────────────────────────────────────────────
 
 /// Champ de saisie : libellé au-dessus, aide ou erreur en dessous (fiche TextField).
+#[derive(Default)]
 pub struct TextField<'a> {
     pub label: Option<&'a str>,
     pub help: Option<&'a str>,
@@ -44,12 +45,6 @@ pub struct TextField<'a> {
     /// Valeurs techniques (hash, chemin, IP) en police mono.
     pub mono: bool,
     pub width: Option<f32>,
-}
-
-impl Default for TextField<'_> {
-    fn default() -> Self {
-        Self { label: None, help: None, error: None, hint: None, mono: false, width: None }
-    }
 }
 
 fn field_frame(ui: &mut Ui, focused_color: Option<Color32>, error: bool, add: impl FnOnce(&mut Ui) -> Response) -> Response {

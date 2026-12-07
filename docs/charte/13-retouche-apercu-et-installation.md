@@ -124,3 +124,13 @@ En plus de la section 12 : `Ctrl+1` `Ctrl+2` `Ctrl+3` (modes), `↑` `↓` (él�
 suivant), `Alt+↑` `Alt+↓` (déplacer), `Ctrl+D` (dupliquer), `Suppr` (supprimer). En mode
 Image : `Entrée` valide l'outil, `Échap` l'annule, `Alt` pendant la gomme restaure
 l'original.
+
+## 8. Édition directe sur la feuille
+
+Gestes à la souris sur les éléments du document (composants `rusty_ui::canvas`, kit ≥ v0.18.0) :
+
+- **Déplacer** : glisser un élément le place librement ; une **grille** (pas de 8 px, trait marqué toutes les 5 cases) apparaît pendant le geste et la position s'y cale. La position est affichée près du pointeur (« x 16 · y 48 »). Si le contenu produit ne permet pas le positionnement absolu (e-mail), l'application traduit les positions en lignes et colonnes de tableau et le vérificateur signale les éléments superposés.
+- **Redimensionner** : l'élément choisi porte **quatre poignées** aux coins ; tirer un coin change la taille (calée sur la grille), les coins gauche et haut gardent le bord opposé en place. Selon l'élément : largeur seule (image aux proportions gardées), carré (photo, code QR) ou largeur et hauteur.
+- **Déposer un fichier** : l'objet sous le pointeur est mis en évidence (fond et contour teal) ; une image déposée sur un objet qui en prend une le remplit, redimensionnée à son cadre ; ailleurs, un nouvel élément est créé.
+- **Clic droit** : menu de l'élément : **apparence** (couleur, retour à la couleur du thème, opacité), dupliquer, supprimer. Les mêmes réglages sont dans le panneau des propriétés.
+- Une aide d'une ligne sous la feuille rappelle ces gestes.
