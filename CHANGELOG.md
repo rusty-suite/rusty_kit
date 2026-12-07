@@ -8,6 +8,9 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Ajouté
+- `page_editor::help_badge` : **pastille d'aide « ? »** discrète à côté d'un réglage (texte au survol, bulle qui reste ouverte au clic) ; fiche HelpBadge.
+
 ## [0.18.0] - 2026-12-07
 
 ### Ajouté

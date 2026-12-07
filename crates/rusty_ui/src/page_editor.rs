@@ -309,6 +309,41 @@ pub fn keys_hint(ui: &mut Ui, text: &str) {
     ui.add(egui::Label::new(Text::Caption.rich(text).color(t::TEXT_MUTED)).wrap());
 }
 
+/// Largeur maximale du texte d'une pastille d'aide.
+pub const HELP_WIDTH: f32 = 320.0;
+
+/// Pastille d'aide « ? » (fiche HelpBadge) : petit rond discret (`text-muted`, 16) à côté
+/// d'un réglage. Au survol, le texte en infobulle ; au clic, le même texte reste affiché
+/// dans une bulle jusqu'à un clic ailleurs. Pour une explication qui ne mérite pas une
+/// ligne permanente dans le panneau.
+pub fn help_badge(ui: &mut Ui, id: egui::Id, title: &str, text: &str) -> Response {
+    let (rect, r) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::click());
+    let hot = r.hovered() || r.has_focus();
+    if ui.is_rect_visible(rect) {
+        let color = if hot { t::ACCENT_TEAL_TEXT } else { t::TEXT_MUTED };
+        ui.painter().circle_stroke(rect.center(), 7.0, Stroke::new(1.2, color));
+        ui.painter().text(rect.center(), Align2::CENTER_CENTER, ph::QUESTION_MARK, crate::icons::font(10.0), color);
+        if r.has_focus() {
+            paint_focus(ui, rect, 8.0);
+        }
+    }
+    let body = |ui: &mut Ui| {
+        ui.set_max_width(HELP_WIDTH);
+        if !title.is_empty() {
+            ui.label(Text::LabelStrong.rich(title).color(t::TEXT_PRIMARY));
+        }
+        ui.add(egui::Label::new(Text::Caption.rich(text).color(t::TEXT_SECONDARY)).wrap());
+    };
+    let popup = id.with("help_badge");
+    if r.clicked() {
+        ui.memory_mut(|m| m.toggle_popup(popup));
+    }
+    let open = ui.memory(|m| m.is_popup_open(popup));
+    egui::popup::popup_below_widget(ui, popup, &r, egui::PopupCloseBehavior::CloseOnClickOutside, body);
+    let r = r.on_hover_cursor(CursorIcon::Help);
+    if open { r } else { r.on_hover_ui(body) }
+}
+
 /// Palette d'insertion (fiche InsertPalette) : grille de 2 colonnes de boutons secondaires
 /// (icône + libellé) alignés à gauche. Renvoie l'élément cliqué.
 pub fn insert_palette(ui: &mut Ui, items: &[(&str, &str)]) -> Option<usize> {
@@ -402,6 +437,28 @@ pub fn paper_handle(ui: &mut Ui, id: egui::Id, center: Pos2, size: f32) -> Respo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn help_badge_opens_its_bubble_on_click() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let id = egui::Id::new("aide");
+        // Une image : renvoie la zone de la pastille.
+        let frame = |events: Vec<egui::Event>| {
+            let mut rect = Rect::NOTHING;
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 300.0))), events, ..Default::default() };
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    rect = help_badge(ui, id, "Titre", "Texte d'aide").rect;
+                });
+            });
+            rect
+        };
+        let p = frame(vec![]).center();
+        frame(vec![egui::Event::PointerMoved(p), egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() }]);
+        frame(vec![egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() }]);
+        assert!(ctx.memory(|m| m.is_popup_open(id.with("help_badge"))));
+    }
 
     #[test]
     fn zoom_steps_and_bounds() {
