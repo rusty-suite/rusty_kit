@@ -470,6 +470,51 @@ pub fn detail_row(ui: &mut Ui, label: &str, value: &str, mono: bool) {
 mod tests {
     use super::*;
 
+    /// Clic simulé (pointeur, bouton enfoncé puis relâché) au point `at`, une image par étape.
+    fn click(ctx: &egui::Context, at: Pos2, mut frame: impl FnMut(&egui::Context)) {
+        let steps = [
+            vec![egui::Event::PointerMoved(at)],
+            vec![egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() }],
+            vec![egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() }],
+        ];
+        for events in steps {
+            let _ = ctx.run(egui::RawInput { events, ..Default::default() }, |ctx| frame(ctx));
+        }
+    }
+
+    /// Le sélecteur Local ⇄ Serveur bascule vraiment au clic (piste, puis libellés), et reste
+    /// bloqué sur Local sans serveur.
+    #[test]
+    fn source_switch_toggles_on_click() {
+        let ctx = egui::Context::default();
+        crate::install(&ctx);
+        let mut server = false;
+        let mut parts: Vec<Rect> = Vec::new();
+        let mut draw = |ctx: &egui::Context, server: &mut bool, available: bool, parts: &mut Vec<Rect>| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let r = ui.horizontal(|ui| source_switch(ui, server, available, "Local", "Serveur")).response;
+                parts.clear();
+                parts.push(r.rect);
+            });
+        };
+        let _ = ctx.run(egui::RawInput::default(), |c| draw(c, &mut server, true, &mut parts));
+        let whole = parts[0];
+        // Piste au milieu du sélecteur : Local → Serveur, puis Serveur → Local.
+        click(&ctx, whole.center(), |c| draw(c, &mut server, true, &mut parts));
+        assert!(server, "clic sur la piste : Serveur");
+        click(&ctx, whole.center(), |c| draw(c, &mut server, true, &mut parts));
+        assert!(!server, "second clic : Local");
+        // Libellé « Serveur » (à droite) puis « Local » (à gauche).
+        click(&ctx, Pos2::new(whole.right() - 8.0, whole.center().y), |c| draw(c, &mut server, true, &mut parts));
+        assert!(server, "clic sur « Serveur »");
+        click(&ctx, Pos2::new(whole.left() + 8.0, whole.center().y), |c| draw(c, &mut server, true, &mut parts));
+        assert!(!server, "clic sur « Local »");
+        // Sans serveur : bloqué sur Local, même au clic.
+        server = true;
+        click(&ctx, whole.center(), |c| draw(c, &mut server, false, &mut parts));
+        assert!(!server, "aucun serveur : Local");
+    }
+
     /// Rendu sans écran de l'explorateur complet, avec et sans serveur, pendant un glisser.
     #[test]
     fn explorer_components_render() {
