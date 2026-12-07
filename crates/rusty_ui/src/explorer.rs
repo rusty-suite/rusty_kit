@@ -490,7 +490,7 @@ mod tests {
         crate::install(&ctx);
         let mut server = false;
         let mut parts: Vec<Rect> = Vec::new();
-        let mut draw = |ctx: &egui::Context, server: &mut bool, available: bool, parts: &mut Vec<Rect>| {
+        let draw = |ctx: &egui::Context, server: &mut bool, available: bool, parts: &mut Vec<Rect>| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let r = ui.horizontal(|ui| source_switch(ui, server, available, "Local", "Serveur")).response;
                 parts.clear();

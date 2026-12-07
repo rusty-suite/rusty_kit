@@ -8,6 +8,9 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Ajouté
+- `rusty_ui::canvas` : **édition directe sur la feuille** (charte, section 13, § 8) : grille de placement visible pendant un geste (`snap_grid`, `snap`), poignées de redimensionnement aux quatre coins (`resize_handles`, `Corner`), bulle de mesure (`measure_tip`), cible de dépôt de fichier et position du pointeur pendant un glisser depuis le système (`drop_target`, `files_hovered`, `file_drag_pointer`), menu d'apparence du clic droit (`appearance_menu` : couleur, opacité ; `swatch`).
+
 ## [0.17.0] - 2026-12-06
 
 ### Ajouté
