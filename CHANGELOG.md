@@ -8,6 +8,11 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.22.0] - 2026-12-09
+
+### Ajouté
+- `rusty_core::update::spawn_service_updates` : **mises à jour d'un serveur en service** (sans fenêtre) : vérification une minute après le démarrage puis toutes les 6 heures, installation vérifiée (empreinte et signature), puis sortie avec `UPDATED_EXIT_CODE` pour être relancé par le système sur la nouvelle version.
+
 ## [0.21.0] - 2026-12-09
 
 ### Ajouté

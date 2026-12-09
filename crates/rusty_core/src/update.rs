@@ -604,6 +604,49 @@ pub fn mark_healthy(data_dir: &Path) {
 /// chaque démarrage et est toujours restaurée.
 pub const MAX_UNHEALTHY_LAUNCHES: u32 = 3;
 
+/// Code de sortie d'un serveur en service qui vient de se mettre à jour : non nul, pour que
+/// le gestionnaire de services (tâche planifiée Windows « relancer en cas d'échec », systemd
+/// `Restart=on-failure`) le relance aussitôt sur la nouvelle version.
+pub const UPDATED_EXIT_CODE: i32 = 75;
+/// Délai avant la première vérification d'un serveur en service, puis intervalle.
+pub const SERVICE_FIRST_CHECK: Duration = Duration::from_secs(60);
+pub const SERVICE_CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
+
+/// Mises à jour d'un serveur **en service** (sans fenêtre pour les proposer) : vérification
+/// une minute après le démarrage puis toutes les 6 heures (même délai minimal que
+/// l'interface) ; une version trouvée est installée (empreinte SHA-256 et signature
+/// vérifiées comme pour l'interface), puis le programme quitte avec [`UPDATED_EXIT_CODE`]
+/// pour être relancé par le système sur la nouvelle version. `enabled()` est relu avant
+/// chaque vérification (réglage « Rechercher les mises à jour »).
+///
+/// La version installée est déclarée saine après [`HEALTHY_AFTER`] de fonctionnement
+/// (`mark_healthy_later`, à appeler aussi en service).
+pub fn spawn_service_updates(data_dir: PathBuf, repo: &'static str, asset_base: &'static str, current: &'static str, user_agent: String, enabled: impl Fn() -> bool + Send + 'static) {
+    std::thread::spawn(move || {
+        std::thread::sleep(SERVICE_FIRST_CHECK);
+        loop {
+            if enabled() {
+                match check_throttled(&data_dir, repo, asset_base, current, &user_agent) {
+                    UpdateStatus::Available(release) => {
+                        log::info!("Mise à jour {current} -> {} trouvée par le service", release.version);
+                        match install(&release, current, &data_dir, &user_agent) {
+                            Ok(()) => {
+                                log::info!("Mise à jour {} installée : redémarrage du service", release.version);
+                                log::logger().flush();
+                                std::process::exit(UPDATED_EXIT_CODE);
+                            }
+                            Err(e) => log::warn!("Mise à jour du service impossible : {e:?}"),
+                        }
+                    }
+                    UpdateStatus::Failed(e) => log::warn!("Vérification des mises à jour (service) impossible : {e}"),
+                    UpdateStatus::UpToDate | UpdateStatus::RateLimited => {}
+                }
+            }
+            std::thread::sleep(SERVICE_CHECK_EVERY);
+        }
+    });
+}
+
 /// Temps de fonctionnement minimal avant de déclarer la nouvelle version saine.
 pub const HEALTHY_AFTER: Duration = Duration::from_secs(20);
 
