@@ -8,6 +8,9 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Ajouté
+- `rusty_server::service::Controller` : `installed()` (le service démarre-t-il avec l'ordinateur ?) et `offer_default()` (réglage « Démarrer avec l'ordinateur » activé par défaut : installé une fois au premier lancement d'un programme installé, demande de droits affichée, jamais redemandé, jamais en développement).
+
 ## [0.20.0] - 2026-12-09
 
 ### Ajouté
