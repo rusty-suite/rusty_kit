@@ -341,6 +341,58 @@ impl Controller {
         });
         self.action_rx = Some(rx);
     }
+
+    /// Réglage « Démarrer avec l'ordinateur » : `Some(true)` si le service est installé
+    /// (il démarre avec l'ordinateur), `None` tant que l'état n'est pas lu.
+    pub fn installed(&self) -> Option<bool> {
+        self.state.as_ref().map(|s| !matches!(s, State::NotInstalled))
+    }
+
+    /// Activé par défaut : au premier lancement d'un programme installé, le service est
+    /// installé **une fois** (la demande de droits du système s'affiche, jamais en silence).
+    /// `offered` passe à vrai dès que l'état est connu : on ne redemande jamais, même si la
+    /// personne refuse (le réglage reste dans les paramètres). Jamais pendant le
+    /// développement (`debug_assertions`). Renvoie `true` quand l'installation part :
+    /// l'appelant arrête alors le serveur de sa fenêtre (le service prend le port) et
+    /// enregistre `offered`.
+    pub fn offer_default(&mut self, offered: &mut bool) -> bool {
+        match offer_decision(self.state.as_ref(), *offered, self.busy(), !cfg!(debug_assertions)) {
+            Offer::Wait => false,
+            Offer::Done => {
+                *offered = true;
+                false
+            }
+            Offer::Install => {
+                *offered = true;
+                self.run(Action::Install);
+                true
+            }
+        }
+    }
+}
+
+/// Décision de [`Controller::offer_default`].
+#[derive(Debug, PartialEq, Eq)]
+enum Offer {
+    /// État pas encore lu, action en cours, ou version de développement : plus tard.
+    Wait,
+    /// Déjà proposé, ou déjà installé : rien à faire (on le note).
+    Done,
+    Install,
+}
+
+fn offer_decision(state: Option<&State>, offered: bool, busy: bool, release: bool) -> Offer {
+    if offered {
+        return Offer::Done;
+    }
+    if !release || busy {
+        return Offer::Wait;
+    }
+    match state {
+        None => Offer::Wait,
+        Some(State::NotInstalled) => Offer::Install,
+        Some(_) => Offer::Done,
+    }
 }
 
 /// Lance une commande sans fenêtre et attend son code de sortie (Windows).
@@ -394,6 +446,17 @@ fn elevated(commands: &[&[&str]]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn startup_is_offered_once_in_release_builds_only() {
+        let not = State::NotInstalled;
+        assert_eq!(offer_decision(Some(&not), false, false, true), Offer::Install);
+        assert_eq!(offer_decision(Some(&not), true, false, true), Offer::Done, "jamais redemandé");
+        assert_eq!(offer_decision(Some(&State::Stopped), false, false, true), Offer::Done, "déjà installé");
+        assert_eq!(offer_decision(None, false, false, true), Offer::Wait, "état pas encore lu");
+        assert_eq!(offer_decision(Some(&not), false, true, true), Offer::Wait, "action en cours");
+        assert_eq!(offer_decision(Some(&not), false, false, false), Offer::Wait, "développement");
+    }
 
     fn svc() -> Service {
         Service::new("rusty_share", "Rusty Share", PathBuf::from("C:/Apps/Rusty Suite/rusty_share.exe"), PathBuf::from("C:/Apps/Rusty Suite/rusty_share-data"))
