@@ -30,6 +30,14 @@ pub struct KitTexts {
     pub expand_menu: String,
     pub show_password: String,
     pub keyboard_help: String,
+    /// Calendrier (`calendar::calendar_button`) : bulle du bouton, mois précédent / suivant,
+    /// « Aujourd'hui », noms des 12 mois et abréviations des 7 jours (lundi en premier).
+    pub calendar: String,
+    pub previous_month: String,
+    pub next_month: String,
+    pub today: String,
+    pub months: Vec<String>,
+    pub weekdays: Vec<String>,
     /// Noms des zones clavier 1 à 5 (charte, 03).
     pub zones: [String; 5],
     /// Lignes de l'aide F1 : (touches, description).
@@ -60,6 +68,12 @@ impl Default for KitTexts {
             expand_menu: s("Expand menu"),
             show_password: s("Hold to show the password"),
             keyboard_help: s("Keyboard shortcuts"),
+            calendar: s("Choose a date"),
+            previous_month: s("Previous month"),
+            next_month: s("Next month"),
+            today: s("Today"),
+            months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map(s).to_vec(),
+            weekdays: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map(s).to_vec(),
             zones: [s("Menu"), s("Toolbar"), s("Content"), s("Status bar"), s("Notifications")],
             key_help: [
                 ("F6 / Shift+F6", "Next / previous zone"),
@@ -108,10 +122,23 @@ impl KitTexts {
             expand_menu: k("expand_menu"),
             show_password: k("show_password"),
             keyboard_help: k("keyboard_help"),
+            calendar: k("calendar"),
+            previous_month: k("previous_month"),
+            next_month: k("next_month"),
+            today: k("today"),
+            // Listes séparées par des virgules ; nombre inattendu (clé absente) : anglais.
+            months: list(&k("months"), 12).unwrap_or_else(|| Self::default().months),
+            weekdays: list(&k("weekdays"), 7).unwrap_or_else(|| Self::default().weekdays),
             zones: [k("zone_menu"), k("zone_toolbar"), k("zone_content"), k("zone_status"), k("zone_notify")],
             key_help: help.iter().map(|h| (k(&format!("help.{h}_keys")), k(&format!("help.{h}")))).collect(),
         }
     }
+}
+
+/// `a, b, c` → `["a", "b", "c"]` s'il y a exactement `n` éléments non vides.
+fn list(text: &str, n: usize) -> Option<Vec<String>> {
+    let v: Vec<String> = text.split(',').map(|x| x.trim().to_owned()).filter(|x| !x.is_empty()).collect();
+    (v.len() == n).then_some(v)
 }
 
 fn key() -> Id {

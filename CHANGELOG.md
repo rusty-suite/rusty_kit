@@ -8,6 +8,9 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Ajouté
+- `rusty_ui::calendar` : **bouton calendrier** à placer à côté d'un champ (`calendar_button`) : mois en grille, mois précédent / suivant, « Aujourd'hui », date écrite en `jj.mm.aaaa` ; `Date` (lecture des formats courants, jour de la semaine, date du jour) ; textes du kit `calendar`, `previous_month`, `next_month`, `today`, `months`, `weekdays` dans les 7 langues ; fiche Calendar.
+
 ## [0.19.0] - 2026-12-07
 
 ### Ajouté
