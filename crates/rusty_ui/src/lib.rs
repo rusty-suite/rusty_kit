@@ -4,6 +4,7 @@
 //! Toutes les valeurs viennent de `docs/charte/tokens.json` (module [`tokens`] généré) ;
 //! aucune couleur ni taille n'est écrite en dur dans une application.
 
+pub mod calendar;
 pub mod canvas;
 pub mod chrome;
 pub mod explorer;
@@ -26,6 +27,7 @@ pub mod widgets;
 pub mod windows;
 
 pub use rusty_logo;
+pub use calendar::{calendar_button, Date};
 pub use chrome::*;
 pub use feedback::*;
 pub use fields::*;
