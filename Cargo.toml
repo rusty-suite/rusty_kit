@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/rusty_logo", "crates/rusty_ui", "crates/rusty_core", "crates/rusty_server"]
 
 [workspace.package]
-version = "0.21.0"
+version = "0.22.0"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/rusty-suite/rusty_kit"
 authors = ["rusty-suite"]
