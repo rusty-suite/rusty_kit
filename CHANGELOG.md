@@ -8,6 +8,9 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Ajouté
+- **Standard de compatibilité programme ⇄ serveur** (charte, section 14) : `rusty_core::compat` (`ApiInfo`, `ApiError`, `check`, `check_feature`, `Verdict`, en-tête `X-Rusty-Protocol`) et `rusty_server::compat` (`info_response`, `unknown_api`, `guard`) : seul un vrai conflit de protocole ou une capacité manquante produit un message, qui dit qui mettre à jour ; textes `compat_*` dans les 7 langues.
+
 ## [0.22.0] - 2026-12-09
 
 ### Ajouté

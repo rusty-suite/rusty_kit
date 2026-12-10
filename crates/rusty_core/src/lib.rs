@@ -5,6 +5,7 @@
 //! intégration à l'explorateur, secrets chiffrés pour ce compte et mise à jour avec retour
 //! arrière. Aucune dépendance graphique.
 
+pub mod compat;
 pub mod instance;
 pub mod journal;
 pub mod lang;

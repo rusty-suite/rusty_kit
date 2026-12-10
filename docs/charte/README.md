@@ -19,6 +19,7 @@ Charte commune à toutes les applications de la suite Rusty Suite (github.com/ru
    - **08 Ressources et code** : éléments du logo séparés et crate `rusty_logo`.
    - **12 Explorateur et éditeur de pages** : applications qui trouvent des documents (local ou serveur) et les modifient sous forme de feuilles.
    - **13 Retouche d'image, aperçu de rendu et installation** : applications qui produisent un contenu pour un autre logiciel (mode Image non destructif, rendu simulé par cible et vérifications, destinations d'installation) ; exemple : Rusty Signature.
+   - **14 Compatibilité entre un programme et son serveur** : numéro de protocole et capacités (`/api/info`, en-tête `X-Rusty-Protocol`), erreurs standard `unknown_api` / `client_too_old`, message qui dit qui mettre à jour ; règles d'évolution d'une API. Code commun : `rusty_core::compat`, `rusty_server::compat`.
 4. La fiche de chaque composant (onglet Composants) avant de l'utiliser.
 
 ## Principes

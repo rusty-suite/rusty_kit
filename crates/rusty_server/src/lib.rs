@@ -18,6 +18,7 @@
 //! ce qui doit être identique partout, pour que la sécurité soit la même dans toute la suite.
 
 pub mod auth;
+pub mod compat;
 pub mod mdns;
 pub mod net;
 pub mod notify;
