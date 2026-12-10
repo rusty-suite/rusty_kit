@@ -3008,7 +3008,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rusty_core"
-version = "0.22.0"
+version = "0.23.0"
 dependencies = [
  "chrono",
  "dirs",
@@ -3035,7 +3035,7 @@ dependencies = [
 
 [[package]]
 name = "rusty_server"
-version = "0.22.0"
+version = "0.23.0"
 dependencies = [
  "argon2",
  "axum",
@@ -3049,6 +3049,7 @@ dependencies = [
  "percent-encoding",
  "rcgen",
  "rustls-pemfile",
+ "rusty_core",
  "serde",
  "serde_json",
  "sha1",
@@ -3058,7 +3059,7 @@ dependencies = [
 
 [[package]]
 name = "rusty_ui"
-version = "0.22.0"
+version = "0.23.0"
 dependencies = [
  "eframe",
  "egui",
