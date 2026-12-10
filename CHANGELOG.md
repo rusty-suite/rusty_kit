@@ -8,6 +8,11 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.24.0] - 2026-12-10
+
+### Ajouté
+- `rusty_core::print` : **impression d'un PDF sur une imprimante du poste**, papier et orientation lus dans le PDF et transmis à l'imprimante (Windows : rendu par `Windows.Data.Pdf` puis GDI avec un `DEVMODE` ; Linux : CUPS `lp`). `printers()` liste les imprimantes (celle par défaut en premier), `print_pdf()` imprime ; sert aux programmes comme aux serveurs (imprimantes partagées).
+
 ## [0.23.0] - 2026-12-10
 
 ### Ajouté
