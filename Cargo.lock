@@ -3020,6 +3020,7 @@ dependencies = [
  "sys-locale",
  "toml",
  "ureq",
+ "windows",
  "windows-sys 0.59.0",
  "winreg",
 ]
