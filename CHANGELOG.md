@@ -8,6 +8,15 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.25.0] - 2026-12-14
+
+### Ajouté
+- `rusty_core::elevate` : droits d'administration sans programme intermédiaire. `is_elevated` lit le jeton du processus, `relaunch_elevated` relance le programme en administrateur (`ShellExecuteExW` sous Windows, `pkexec` sous Linux), et `run_elevated_and_wait` attend le résultat d'une action ponctuelle. Ce module remplace les copies de `privilege.rs`, qui passaient par PowerShell et `net session`.
+
+### Modifié
+- `rusty_server::service` (Windows) : installer, retirer et redémarrer le mode service ne lancent plus PowerShell ni `schtasks`, qui faisaient réagir les antivirus. Le programme se relance lui-même en administrateur (`ShellExecuteExW`, fenêtre UAC), et cette instance (`ADMIN_ARG`, prise en charge par `serve_args`) crée, lance, arrête ou retire la tâche par l'API du Planificateur de tâches. « Installé ? » est lu par la même API. La raison d'un échec est renvoyée à l'interface.
+
+
 ## [0.24.1] - 2026-12-14
 
 ### Modifié

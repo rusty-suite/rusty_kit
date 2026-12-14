@@ -12,7 +12,11 @@
 //! l'interface lit ([`status`]) : en marche, depuis quand, à quelles adresses.
 //!
 //! Installer, retirer et redémarrer demandent les droits d'administration (UAC sous Windows,
-//! `pkexec` sous Linux) : une fenêtre du système le demande, jamais en silence.
+//! `pkexec` sous Linux) : une fenêtre du système le demande, jamais en silence. Sous
+//! Windows, le programme se relance lui-même en administrateur avec [`ADMIN_ARG`] ; cette
+//! instance est prise en charge par [`serve_args`] (aucun appel à ajouter dans les
+//! programmes) et passe par l'API du Planificateur de tâches, sans PowerShell ni
+//! `schtasks` (voir `service_win`).
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -21,6 +25,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub const SERVE_ARG: &str = "--serve";
 /// Argument qui donne le dossier de données (suivi du chemin).
 pub const DATA_ARG: &str = "--data";
+/// Windows : instance relancée en administrateur pour une action sur la tâche du service
+/// (`--service-admin <action> <id> <nom affiché> <dossier de données>`).
+pub const ADMIN_ARG: &str = "--service-admin";
+/// Message d'erreur laissé par l'instance élevée (dans le dossier de données), lu puis
+/// effacé par l'interface : la raison s'affiche au lieu d'un simple code.
+#[cfg_attr(not(windows), allow(dead_code))]
+const ADMIN_ERROR_FILE: &str = "service-admin-error.txt";
 /// Fréquence d'écriture du fichier d'état.
 pub const HEARTBEAT: Duration = Duration::from_secs(10);
 /// Au-delà, un fichier d'état non rafraîchi veut dire : le service ne tourne plus.
@@ -66,8 +77,55 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+/// Action demandée à l'instance élevée (Windows).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AdminAction {
+    Install,
+    Uninstall,
+    Restart,
+}
+
+impl AdminAction {
+    fn name(self) -> &'static str {
+        match self {
+            AdminAction::Install => "install",
+            AdminAction::Uninstall => "uninstall",
+            AdminAction::Restart => "restart",
+        }
+    }
+}
+
+/// Instance relancée en administrateur ? Renvoie l'action et le service visé
+/// (programme : l'exécutable en cours, jamais un chemin reçu en argument).
+pub fn admin_args(args: &[String]) -> Option<(AdminAction, Service)> {
+    let i = args.iter().position(|a| a == ADMIN_ARG)?;
+    let action = match args.get(i + 1)?.as_str() {
+        "install" => AdminAction::Install,
+        "uninstall" => AdminAction::Uninstall,
+        "restart" => AdminAction::Restart,
+        _ => return None,
+    };
+    let (id, display, data) = (args.get(i + 2)?, args.get(i + 3)?, args.get(i + 4)?);
+    let exe = std::env::current_exe().ok()?;
+    Some((action, Service::new(id, display, exe, PathBuf::from(data))))
+}
+
 /// Lancé en service ? (arguments de la ligne de commande) ; renvoie le dossier de données imposé.
+///
+/// Windows : une instance relancée en administrateur ([`ADMIN_ARG`]) fait son action sur la
+/// tâche puis **termine le processus** ici (code 0 si réussi), avant toute fenêtre.
 pub fn serve_args(args: &[String]) -> Option<Option<PathBuf>> {
+    #[cfg(windows)]
+    if let Some((action, svc)) = admin_args(args) {
+        let code = match svc.apply(action) {
+            Ok(()) => 0,
+            Err(e) => {
+                let _ = std::fs::write(svc.data_dir.join(ADMIN_ERROR_FILE), &e);
+                1
+            }
+        };
+        std::process::exit(code);
+    }
     if !args.iter().any(|a| a == SERVE_ARG) {
         return None;
     }
@@ -171,6 +229,48 @@ impl Service {
         )
     }
 
+    /// Arguments de l'instance élevée pour `action`.
+    pub fn admin_command(&self, action: AdminAction) -> Vec<String> {
+        vec![ADMIN_ARG.into(), action.name().into(), self.id.clone(), self.display.clone(), self.data_dir.display().to_string()]
+    }
+
+    /// Relance le programme en administrateur pour `action` et attend son résultat.
+    #[cfg(windows)]
+    fn elevated_action(&self, action: AdminAction) -> Result<(), String> {
+        let err_file = self.data_dir.join(ADMIN_ERROR_FILE);
+        let _ = std::fs::remove_file(&err_file);
+        let r = rusty_core::elevate::run_elevated_and_wait(&self.admin_command(action));
+        // Raison laissée par l'instance élevée, plus parlante que son code de sortie.
+        match (r, std::fs::read_to_string(&err_file)) {
+            (Err(_), Ok(reason)) => {
+                let _ = std::fs::remove_file(&err_file);
+                Err(reason)
+            }
+            (r, _) => r,
+        }
+    }
+
+    /// Action faite par l'instance élevée (API du Planificateur de tâches).
+    #[cfg(windows)]
+    fn apply(&self, action: AdminAction) -> Result<(), String> {
+        use crate::service_win as task;
+        match action {
+            AdminAction::Install => {
+                task::register(TASK_FOLDER, &self.id, &self.task_xml())?;
+                task::run(TASK_FOLDER, &self.id)
+            }
+            AdminAction::Uninstall => {
+                // Arrêt d'abord ; une tâche déjà arrêtée n'est pas une erreur.
+                let _ = task::stop(TASK_FOLDER, &self.id);
+                task::delete(TASK_FOLDER, &self.id)
+            }
+            AdminAction::Restart => {
+                let _ = task::stop(TASK_FOLDER, &self.id);
+                task::run(TASK_FOLDER, &self.id)
+            }
+        }
+    }
+
     // ── Linux ────────────────────────────────────────────────────────────────
 
     /// Nom de l'unité systemd.
@@ -196,7 +296,7 @@ impl Service {
     pub fn installed(&self) -> bool {
         #[cfg(windows)]
         {
-            quiet("schtasks", &["/Query", "/TN", &self.task_name()]).is_ok_and(|s| s.success())
+            crate::service_win::exists(TASK_FOLDER, &self.id)
         }
         #[cfg(not(windows))]
         {
@@ -208,16 +308,7 @@ impl Service {
     pub fn install(&self) -> Result<(), String> {
         #[cfg(windows)]
         {
-            let xml = self.data_dir.join("service-task.xml");
-            // UTF-16 avec marque d'ordre : ce que schtasks attend pour un fichier XML.
-            let mut bytes = vec![0xFF, 0xFE];
-            bytes.extend(self.task_xml().encode_utf16().flat_map(|u| u.to_le_bytes()));
-            std::fs::write(&xml, bytes).map_err(|e| e.to_string())?;
-            let tn = self.task_name();
-            let xml_s = xml.display().to_string();
-            let r = elevated(&[&["schtasks", "/Create", "/TN", &tn, "/XML", &xml_s, "/F"], &["schtasks", "/Run", "/TN", &tn]]);
-            let _ = std::fs::remove_file(xml);
-            r
+            self.elevated_action(AdminAction::Install)
         }
         #[cfg(not(windows))]
         {
@@ -235,10 +326,7 @@ impl Service {
     /// Arrête et retire le service.
     pub fn uninstall(&self) -> Result<(), String> {
         #[cfg(windows)]
-        let r = {
-            let tn = self.task_name();
-            elevated(&[&["schtasks", "/End", "/TN", &tn], &["schtasks", "/Delete", "/TN", &tn, "/F"]])
-        };
+        let r = self.elevated_action(AdminAction::Uninstall);
         #[cfg(not(windows))]
         let r = {
             let unit = format!("/etc/systemd/system/{}", self.unit_name());
@@ -252,8 +340,7 @@ impl Service {
     pub fn restart(&self) -> Result<(), String> {
         #[cfg(windows)]
         {
-            let tn = self.task_name();
-            elevated(&[&["schtasks", "/End", "/TN", &tn], &["schtasks", "/Run", "/TN", &tn]])
+            self.elevated_action(AdminAction::Restart)
         }
         #[cfg(not(windows))]
         {
@@ -395,43 +482,10 @@ fn offer_decision(state: Option<&State>, offered: bool, busy: bool, release: boo
     }
 }
 
-/// Lance une commande sans fenêtre et attend son code de sortie (Windows).
-#[cfg(windows)]
-fn quiet(program: &str, args: &[&str]) -> std::io::Result<std::process::ExitStatus> {
-    let mut cmd = std::process::Command::new(program);
-    cmd.args(args).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    cmd.status()
-}
-
-/// Exécute des commandes avec les droits d'administration, dans l'ordre, en une seule
-/// demande (une fenêtre UAC ou `pkexec`) ; la première qui échoue arrête la suite.
+/// Linux : exécute des commandes avec les droits d'administration, dans l'ordre, en une
+/// seule demande (`pkexec`) ; la première qui échoue arrête la suite.
+#[cfg(not(windows))]
 fn elevated(commands: &[&[&str]]) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        // Script PowerShell élevé : chaque commande, arrêt au premier code non nul.
-        let quote = |s: &str| format!("'{}'", s.replace('\'', "''"));
-        let body = commands
-            .iter()
-            .map(|c| format!("& {} {}; if ($LASTEXITCODE -ne 0) {{ exit $LASTEXITCODE }}", quote(c[0]), c[1..].iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ")))
-            .collect::<Vec<_>>()
-            .join("; ");
-        let inner = format!("{body}; exit 0");
-        let outer = format!(
-            "$p = Start-Process -FilePath powershell -ArgumentList @('-NoProfile','-WindowStyle','Hidden','-Command',{}) -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode",
-            quote(&inner)
-        );
-        match quiet("powershell", &["-NoProfile", "-WindowStyle", "Hidden", "-Command", &outer]) {
-            Ok(s) if s.success() => Ok(()),
-            Ok(s) => Err(format!("code {}", s.code().unwrap_or(-1))),
-            Err(e) => Err(e.to_string()),
-        }
-    }
-    #[cfg(not(windows))]
     {
         let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
         let script = commands.iter().map(|c| c.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(" && ");
@@ -446,6 +500,21 @@ fn elevated(commands: &[&[&str]]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn elevated_instance_reads_its_action_and_never_a_foreign_program() {
+        let svc = Service::new("rusty_share", "Rusty Share", PathBuf::from("ignored.exe"), PathBuf::from(r"C:\data dir"));
+        let mut args = vec!["prog.exe".to_string()];
+        args.extend(svc.admin_command(AdminAction::Restart));
+        let (action, got) = admin_args(&args).expect("instance élevée");
+        assert_eq!(action, AdminAction::Restart);
+        assert_eq!((got.id.as_str(), got.display.as_str()), ("rusty_share", "Rusty Share"));
+        assert_eq!(got.data_dir, PathBuf::from(r"C:\data dir"));
+        // Le programme lancé par la tâche est toujours l'exécutable en cours.
+        assert_eq!(got.exe, std::env::current_exe().unwrap());
+        assert!(admin_args(&["prog".into(), ADMIN_ARG.into(), "format-disk".into(), "a".into(), "b".into(), "c".into()]).is_none());
+        assert!(admin_args(&["prog".into(), SERVE_ARG.into()]).is_none());
+    }
 
     #[test]
     fn startup_is_offered_once_in_release_builds_only() {
