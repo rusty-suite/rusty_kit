@@ -24,6 +24,8 @@ pub mod net;
 pub mod notify;
 pub mod profile;
 pub mod service;
+#[cfg(windows)]
+mod service_win;
 pub mod splash;
 pub mod tls;
 pub mod totp;
