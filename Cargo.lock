@@ -3057,7 +3057,6 @@ dependencies = [
  "sha2",
  "toml",
  "windows",
- "windows-sys 0.59.0",
 ]
 
 [[package]]

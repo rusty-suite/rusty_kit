@@ -6,6 +6,7 @@
 //! arrière. Aucune dépendance graphique.
 
 pub mod compat;
+pub mod elevate;
 pub mod instance;
 pub mod journal;
 pub mod lang;

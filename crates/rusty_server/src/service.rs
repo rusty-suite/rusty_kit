@@ -239,7 +239,7 @@ impl Service {
     fn elevated_action(&self, action: AdminAction) -> Result<(), String> {
         let err_file = self.data_dir.join(ADMIN_ERROR_FILE);
         let _ = std::fs::remove_file(&err_file);
-        let r = crate::service_win::elevate_self(&self.admin_command(action));
+        let r = rusty_core::elevate::run_elevated_and_wait(&self.admin_command(action));
         // Raison laissée par l'instance élevée, plus parlante que son code de sortie.
         match (r, std::fs::read_to_string(&err_file)) {
             (Err(_), Ok(reason)) => {
