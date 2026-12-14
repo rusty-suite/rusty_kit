@@ -49,42 +49,77 @@ pub fn check_self() -> Signature {
     }
 }
 
-/// Vérifie la signature Authenticode d'un fichier.
+/// Vérifie la signature Authenticode d'un fichier, par l'API Windows (WinTrust et
+/// CryptoAPI) : aucun programme externe n'est lancé. (Un ancien passage par PowerShell
+/// `-EncodedCommand` faisait réagir les antivirus, qui y voient un détournement d'outil
+/// système.) Pas de vérification de révocation en ligne : la décision ne dépend pas du
+/// réseau et reste rapide.
 #[cfg(windows)]
 pub fn check_file(path: &Path) -> Signature {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    // Réponse écrite en octets UTF-8 : les accents du titulaire restent intacts même sans
-    // console. Chemin passé par variable d'environnement (aucun souci de guillemets).
-    let script = r#"
-$s = Get-AuthenticodeSignature -LiteralPath $env:RUSTY_SIG_FILE
-$c = $s.SignerCertificate
-$o = @{ status = [string]$s.Status; thumbprint = $(if ($c) { $c.Thumbprint } else { '' })
-        signer = $(if ($c) { $c.GetNameInfo('SimpleName', $false) } else { '' }); timestamped = [bool]$s.TimeStamperCertificate }
-$b = [System.Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $o -Compress))
-$out = [Console]::OpenStandardOutput(); $out.Write($b, 0, $b.Length); $out.Flush()
-"#;
-    let encoded = {
-        let utf16: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        base64_encode(&utf16)
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::Security::Cryptography::{CertGetCertificateContextProperty, CertGetNameStringW, CERT_CONTEXT, CERT_NAME_SIMPLE_DISPLAY_TYPE, CERT_SHA1_HASH_PROP_ID};
+    use windows_sys::Win32::Security::WinTrust::{
+        WTHelperGetProvSignerFromChain, WTHelperProvDataFromStateData, WinVerifyTrust, WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0, WINTRUST_FILE_INFO,
+        WTD_CACHE_ONLY_URL_RETRIEVAL, WTD_CHOICE_FILE, WTD_REVOKE_NONE, WTD_STATEACTION_CLOSE, WTD_STATEACTION_VERIFY, WTD_UI_NONE,
     };
-    let output = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &encoded])
-        .env("RUSTY_SIG_FILE", path)
-        .env_remove("PSModulePath")
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output();
-    let reply = match output {
-        Ok(o) => String::from_utf8_lossy(&o.stdout).trim().to_string(),
-        Err(e) => return Signature::Unknown(e.to_string()),
-    };
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(&reply) else {
-        return Signature::Unknown(reply);
-    };
-    let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
-    from_parts(&text("status"), &text("thumbprint"), text("signer"), v["timestamped"].as_bool().unwrap_or(false))
+
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut file = WINTRUST_FILE_INFO { cbStruct: std::mem::size_of::<WINTRUST_FILE_INFO>() as u32, pcwszFilePath: wide.as_ptr(), hFile: null_mut(), pgKnownSubject: null_mut() };
+    // SAFETY : structure C remplie à zéro puis complétée ; `file` et `wide` vivent
+    // jusqu'à la fermeture de l'état (WTD_STATEACTION_CLOSE) en fin de fonction.
+    let mut data: WINTRUST_DATA = unsafe { std::mem::zeroed() };
+    data.cbStruct = std::mem::size_of::<WINTRUST_DATA>() as u32;
+    data.dwUIChoice = WTD_UI_NONE;
+    data.fdwRevocationChecks = WTD_REVOKE_NONE;
+    data.dwUnionChoice = WTD_CHOICE_FILE;
+    data.Anonymous = WINTRUST_DATA_0 { pFile: &mut file };
+    data.dwStateAction = WTD_STATEACTION_VERIFY;
+    data.dwProvFlags = WTD_CACHE_ONLY_URL_RETRIEVAL;
+    let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    let hr = unsafe { WinVerifyTrust(null_mut(), &mut action, &mut data as *mut _ as *mut _) };
+
+    // Certificat signataire et contre-signature (horodatage), lus dans l'état gardé.
+    let (mut thumbprint, mut signer, mut timestamped) = (String::new(), String::new(), false);
+    unsafe {
+        let prov = WTHelperProvDataFromStateData(data.hWVTStateData);
+        let sgnr = if prov.is_null() { null_mut() } else { WTHelperGetProvSignerFromChain(prov, 0, 0, 0) };
+        if !sgnr.is_null() {
+            timestamped = (*sgnr).csCounterSigners > 0;
+            if (*sgnr).csCertChain > 0 && !(*sgnr).pasCertChain.is_null() {
+                let cert: *const CERT_CONTEXT = (*(*sgnr).pasCertChain).pCert;
+                if !cert.is_null() {
+                    let mut hash = [0u8; 20];
+                    let mut len = hash.len() as u32;
+                    if CertGetCertificateContextProperty(cert, CERT_SHA1_HASH_PROP_ID, hash.as_mut_ptr().cast(), &mut len) != 0 {
+                        thumbprint = hash[..len as usize].iter().map(|b| format!("{b:02X}")).collect();
+                    }
+                    let mut name = [0u16; 256];
+                    let n = CertGetNameStringW(cert, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, null(), name.as_mut_ptr(), name.len() as u32);
+                    if n > 1 {
+                        signer = String::from_utf16_lossy(&name[..n as usize - 1]);
+                    }
+                }
+            }
+        }
+        data.dwStateAction = WTD_STATEACTION_CLOSE;
+        WinVerifyTrust(null_mut(), &mut action, &mut data as *mut _ as *mut _);
+    }
+    from_parts(&status_name(hr), &thumbprint, signer, timestamped)
+}
+
+/// Nom de l'état renvoyé par WinVerifyTrust (mêmes noms que l'état Authenticode de
+/// Windows, affichés dans « À propos »).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn status_name(hr: i32) -> String {
+    match hr as u32 {
+        0 => "Valid".into(),
+        0x800B_0100 => "NotSigned".into(),
+        0x8009_6010 => "HashMismatch".into(),
+        0x800B_0109 | 0x800B_0111 => "NotTrusted".into(),
+        0x800B_0101 => "Expired".into(),
+        code => format!("0x{code:08X}"),
+    }
 }
 
 #[cfg(not(windows))]
@@ -104,21 +139,6 @@ pub fn from_parts(status: &str, thumbprint: &str, signer: String, timestamped: b
     }
 }
 
-/// Base64 standard (évite une dépendance pour quelques octets).
-#[cfg_attr(not(windows), allow(dead_code))]
-fn base64_encode(data: &[u8]) -> String {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
-    for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-        let n = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32;
-        for (i, shift) in [18, 12, 6, 0].into_iter().enumerate() {
-            out.push(if i <= chunk.len() { A[(n >> shift & 63) as usize] as char } else { '=' });
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,10 +152,22 @@ mod tests {
     }
 
     #[test]
-    fn base64_matches_the_standard() {
-        assert_eq!(base64_encode(b"Man"), "TWFu");
-        assert_eq!(base64_encode(b"Ma"), "TWE=");
-        assert_eq!(base64_encode(b"M"), "TQ==");
+    fn windows_states_have_readable_names() {
+        assert_eq!(status_name(0), "Valid");
+        assert_eq!(status_name(0x800B_0100u32 as i32), "NotSigned");
+        assert_eq!(status_name(0x8009_6010u32 as i32), "HashMismatch");
+        assert_eq!(status_name(0x1234), "0x00001234");
+    }
+
+    /// Fichier signé réel (programme Rusty Suite publié) : `RUSTY_SIGNED_FILE=<chemin>`.
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn real_signed_file_is_trusted() {
+        let path = std::env::var("RUSTY_SIGNED_FILE").expect("RUSTY_SIGNED_FILE");
+        let sig = check_file(Path::new(&path));
+        eprintln!("{sig:?}");
+        assert!(matches!(sig, Signature::Trusted { timestamped: true, .. }), "{sig:?}");
     }
 
     /// Le binaire de test n'est pas signé : jamais « de confiance ».
