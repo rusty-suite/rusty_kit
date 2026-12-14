@@ -13,6 +13,7 @@ pub mod lang;
 pub mod net;
 pub mod paths;
 pub mod print;
+pub mod process;
 pub mod secret;
 pub mod settings;
 pub mod shell;
