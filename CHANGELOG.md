@@ -8,6 +8,11 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.25.1] - 2026-12-14
+
+### Modifié
+- `rusty_ui::open_path` ouvre fichiers et dossiers par `ShellExecuteW` (comme un double-clic) au lieu de lancer `explorer.exe` en ligne de commande. Plus aucun programme système n'est lancé par le kit sous Windows.
+
 ## [0.25.0] - 2026-12-14
 
 ### Ajouté
