@@ -45,9 +45,27 @@ pub use windows::*;
 
 /// Ouvre un fichier ou un dossier avec le programme par défaut du système
 /// (Explorateur sous Windows, gestionnaire de fichiers sous Linux, Finder sous macOS).
+/// Windows : `ShellExecuteW` (« open »), comme un double-clic, sans lancer `explorer.exe`
+/// en ligne de commande.
 pub fn open_path(path: &str) {
-    let program = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    if let Err(e) = std::process::Command::new(program).arg(path).spawn() {
-        eprintln!("open_path: {e}");
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let (verb, file) = (wide("open"), wide(path));
+        // SAFETY : chaînes terminées par un zéro, vivantes pendant l'appel.
+        let code = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL) };
+        // Valeur > 32 : réussite (convention de ShellExecute).
+        if code as isize <= 32 {
+            eprintln!("open_path: code {}", code as isize);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let program = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+        if let Err(e) = std::process::Command::new(program).arg(path).spawn() {
+            eprintln!("open_path: {e}");
+        }
     }
 }
