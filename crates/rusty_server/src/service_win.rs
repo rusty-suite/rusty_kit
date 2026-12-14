@@ -14,6 +14,14 @@ use windows::core::{BSTR, VARIANT};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
 use windows::Win32::System::TaskScheduler::{ITaskFolder, ITaskService, TaskScheduler, TASK_CREATE_OR_UPDATE, TASK_LOGON_SERVICE_ACCOUNT};
 
+/// Droits de la tâche et du dossier : contrôle total pour les administrateurs et le
+/// système, **lecture** pour les utilisateurs connectés. Sans cela, l'interface (sans
+/// droits d'administration) ne voit pas la tâche et la croit absente.
+const SDDL: &str = "D:(A;;FA;;;BA)(A;;FA;;;SY)(A;;GR;;;AU)";
+
+/// Accès refusé : la tâche existe mais n'est pas lisible avec ce compte.
+const E_ACCESSDENIED: i32 = 0x8007_0005u32 as i32;
+
 /// COM initialisé pour ce fil le temps d'une action. Un fil déjà initialisé dans un
 /// autre mode (fenêtre : STA) garde le sien, et rien n'est alors à libérer.
 struct Com(bool);
@@ -52,7 +60,7 @@ fn folder(folder_name: &str, create: bool) -> Result<(Com, ITaskFolder), String>
             Ok(f) => Ok((com, f)),
             Err(_) if create => {
                 let root = svc.GetFolder(&BSTR::from("\\")).map_err(text)?;
-                let f = root.CreateFolder(&BSTR::from(folder_name), &none).map_err(text)?;
+                let f = root.CreateFolder(&BSTR::from(folder_name), &VARIANT::from(BSTR::from(SDDL))).map_err(text)?;
                 Ok((com, f))
             }
             Err(e) => Err(text(e)),
@@ -60,11 +68,15 @@ fn folder(folder_name: &str, create: bool) -> Result<(Com, ITaskFolder), String>
     }
 }
 
-/// La tâche `name` existe-t-elle dans le dossier ? (lecture : sans droits particuliers)
+/// La tâche `name` existe-t-elle dans le dossier ? (lecture : sans droits particuliers ;
+/// une tâche présente mais illisible pour ce compte compte comme présente)
 pub fn exists(folder_name: &str, name: &str) -> bool {
     let Ok((_com, f)) = folder(folder_name, false) else { return false };
     // SAFETY : `f` vit avec `_com`.
-    unsafe { f.GetTask(&BSTR::from(name)).is_ok() }
+    match unsafe { f.GetTask(&BSTR::from(name)) } {
+        Ok(_) => true,
+        Err(e) => e.code().0 == E_ACCESSDENIED,
+    }
 }
 
 /// Crée ou remplace la tâche à partir de sa définition XML (compte, déclencheur, relance).
@@ -72,7 +84,8 @@ pub fn register(folder_name: &str, name: &str, xml: &str) -> Result<(), String> 
     let (_com, f) = folder(folder_name, true)?;
     let none = VARIANT::default();
     // SAFETY : `f` vit avec `_com` ; compte « service » : celui que donne le XML (système).
-    unsafe { f.RegisterTask(&BSTR::from(name), &BSTR::from(xml), TASK_CREATE_OR_UPDATE.0, &none, &none, TASK_LOGON_SERVICE_ACCOUNT, &none) }.map(|_| ()).map_err(text)
+    let sddl = VARIANT::from(BSTR::from(SDDL));
+    unsafe { f.RegisterTask(&BSTR::from(name), &BSTR::from(xml), TASK_CREATE_OR_UPDATE.0, &none, &none, TASK_LOGON_SERVICE_ACCOUNT, &sddl) }.map(|_| ()).map_err(text)
 }
 
 /// Lance la tâche maintenant.
@@ -131,7 +144,7 @@ pub fn elevate_self(args: &[String]) -> Result<(), String> {
     use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED};
     use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE};
     use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
-    use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, SW_HIDE};
 
     let wide = |s: &std::ffi::OsStr| s.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -148,6 +161,13 @@ pub fn elevate_self(args: &[String]) -> Result<(), String> {
         info.lpFile = file.as_ptr();
         info.lpParameters = params.as_ptr();
         info.nShow = SW_HIDE;
+        // Fenêtre du programme au premier plan : la demande UAC s'affiche devant elle.
+        // Sans fenêtre à nous, Windows la met en attente dans la barre des tâches.
+        let fg = GetForegroundWindow();
+        let mut owner = 0u32;
+        if !fg.is_null() && GetWindowThreadProcessId(fg, &mut owner) != 0 && owner == std::process::id() {
+            info.hwnd = fg;
+        }
         if ShellExecuteExW(&mut info) == 0 {
             return Err(if GetLastError() == ERROR_CANCELLED { "cancelled".into() } else { format!("ShellExecuteEx {}", GetLastError()) });
         }
