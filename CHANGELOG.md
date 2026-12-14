@@ -8,6 +8,12 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.26.0] - 2026-12-14
+
+### Ajouté
+- `rusty_core::process` : `pids`, `is_running` et `request_close` savent si un programme tourne et lui demandent poliment de se fermer (comme la croix de sa fenêtre), sans lancer `tasklist` ni `taskkill`. Windows passe par un instantané Toolhelp32 et `WM_CLOSE`, Linux par `/proc` et `SIGTERM`.
+- `rusty_core::signature::read_file` : état Authenticode, signataire (nom, empreinte, certificat DER) et certificat d'horodatage d'un fichier, lus par WinTrust sans décider de la confiance. `check_file` s'appuie dessus.
+
 ## [0.25.1] - 2026-12-14
 
 ### Modifié
