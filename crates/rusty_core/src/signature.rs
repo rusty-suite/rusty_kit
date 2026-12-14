@@ -49,20 +49,51 @@ pub fn check_self() -> Signature {
     }
 }
 
-/// Vérifie la signature Authenticode d'un fichier, par l'API Windows (WinTrust et
-/// CryptoAPI) : aucun programme externe n'est lancé. (Un ancien passage par PowerShell
+/// Ce que Windows lit de la signature Authenticode d'un fichier, sans décider de la
+/// confiance : utile aux programmes qui affichent ou vérifient des signatures d'autres
+/// éditeurs (lecteur de certificats, outil de signature).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FileSignature {
+    /// État Windows (`Valid`, `NotSigned`, `HashMismatch`, `NotTrusted`, `Expired`, `0x…`).
+    pub status: String,
+    /// Empreinte SHA-1 du certificat signataire, en hexadécimal majuscule (vide sans signature).
+    pub thumbprint: String,
+    /// Nom simple du signataire.
+    pub signer: String,
+    /// Certificat signataire (DER).
+    pub signer_der: Option<Vec<u8>>,
+    /// Certificat de l'horodatage (contre-signature), s'il y en a une.
+    pub timestamp_der: Option<Vec<u8>>,
+}
+
+/// Lit la signature Authenticode d'un fichier par l'API Windows (WinTrust et CryptoAPI) :
+/// aucun programme externe n'est lancé. (Un ancien passage par PowerShell
 /// `-EncodedCommand` faisait réagir les antivirus, qui y voient un détournement d'outil
-/// système.) Pas de vérification de révocation en ligne : la décision ne dépend pas du
+/// système.) Pas de vérification de révocation en ligne : la lecture ne dépend pas du
 /// réseau et reste rapide.
 #[cfg(windows)]
-pub fn check_file(path: &Path) -> Signature {
+pub fn read_file(path: &Path) -> FileSignature {
     use std::os::windows::ffi::OsStrExt;
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::Security::Cryptography::{CertGetCertificateContextProperty, CertGetNameStringW, CERT_CONTEXT, CERT_NAME_SIMPLE_DISPLAY_TYPE, CERT_SHA1_HASH_PROP_ID};
     use windows_sys::Win32::Security::WinTrust::{
-        WTHelperGetProvSignerFromChain, WTHelperProvDataFromStateData, WinVerifyTrust, WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0, WINTRUST_FILE_INFO,
-        WTD_CACHE_ONLY_URL_RETRIEVAL, WTD_CHOICE_FILE, WTD_REVOKE_NONE, WTD_STATEACTION_CLOSE, WTD_STATEACTION_VERIFY, WTD_UI_NONE,
+        WTHelperGetProvSignerFromChain, WTHelperProvDataFromStateData, WinVerifyTrust, CRYPT_PROVIDER_SGNR, WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0,
+        WINTRUST_FILE_INFO, WTD_CACHE_ONLY_URL_RETRIEVAL, WTD_CHOICE_FILE, WTD_REVOKE_NONE, WTD_STATEACTION_CLOSE, WTD_STATEACTION_VERIFY, WTD_UI_NONE,
     };
+
+    /// Premier certificat de la chaîne d'un signataire (le sien), ou nul.
+    unsafe fn first_cert(sgnr: *const CRYPT_PROVIDER_SGNR) -> *const CERT_CONTEXT {
+        if sgnr.is_null() || (*sgnr).csCertChain == 0 || (*sgnr).pasCertChain.is_null() {
+            return null();
+        }
+        (*(*sgnr).pasCertChain).pCert
+    }
+    unsafe fn der(cert: *const CERT_CONTEXT) -> Option<Vec<u8>> {
+        if cert.is_null() || (*cert).pbCertEncoded.is_null() {
+            return None;
+        }
+        Some(std::slice::from_raw_parts((*cert).pbCertEncoded, (*cert).cbCertEncoded as usize).to_vec())
+    }
 
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     let mut file = WINTRUST_FILE_INFO { cbStruct: std::mem::size_of::<WINTRUST_FILE_INFO>() as u32, pcwszFilePath: wide.as_ptr(), hFile: null_mut(), pgKnownSubject: null_mut() };
@@ -80,32 +111,44 @@ pub fn check_file(path: &Path) -> Signature {
     let hr = unsafe { WinVerifyTrust(null_mut(), &mut action, &mut data as *mut _ as *mut _) };
 
     // Certificat signataire et contre-signature (horodatage), lus dans l'état gardé.
-    let (mut thumbprint, mut signer, mut timestamped) = (String::new(), String::new(), false);
+    let mut out = FileSignature { status: status_name(hr), ..Default::default() };
     unsafe {
         let prov = WTHelperProvDataFromStateData(data.hWVTStateData);
         let sgnr = if prov.is_null() { null_mut() } else { WTHelperGetProvSignerFromChain(prov, 0, 0, 0) };
-        if !sgnr.is_null() {
-            timestamped = (*sgnr).csCounterSigners > 0;
-            if (*sgnr).csCertChain > 0 && !(*sgnr).pasCertChain.is_null() {
-                let cert: *const CERT_CONTEXT = (*(*sgnr).pasCertChain).pCert;
-                if !cert.is_null() {
-                    let mut hash = [0u8; 20];
-                    let mut len = hash.len() as u32;
-                    if CertGetCertificateContextProperty(cert, CERT_SHA1_HASH_PROP_ID, hash.as_mut_ptr().cast(), &mut len) != 0 {
-                        thumbprint = hash[..len as usize].iter().map(|b| format!("{b:02X}")).collect();
-                    }
-                    let mut name = [0u16; 256];
-                    let n = CertGetNameStringW(cert, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, null(), name.as_mut_ptr(), name.len() as u32);
-                    if n > 1 {
-                        signer = String::from_utf16_lossy(&name[..n as usize - 1]);
-                    }
-                }
+        let cert = first_cert(sgnr);
+        if !cert.is_null() {
+            let mut hash = [0u8; 20];
+            let mut len = hash.len() as u32;
+            if CertGetCertificateContextProperty(cert, CERT_SHA1_HASH_PROP_ID, hash.as_mut_ptr().cast(), &mut len) != 0 {
+                out.thumbprint = hash[..len as usize].iter().map(|b| format!("{b:02X}")).collect();
             }
+            let mut name = [0u16; 256];
+            let n = CertGetNameStringW(cert, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, null(), name.as_mut_ptr(), name.len() as u32);
+            if n > 1 {
+                out.signer = String::from_utf16_lossy(&name[..n as usize - 1]);
+            }
+            out.signer_der = der(cert);
+        }
+        if !sgnr.is_null() && (*sgnr).csCounterSigners > 0 && !(*sgnr).pasCounterSigners.is_null() {
+            // Horodatage présent même si son certificat n'est pas lisible : DER vide.
+            out.timestamp_der = Some(der(first_cert((*sgnr).pasCounterSigners)).unwrap_or_default());
         }
         data.dwStateAction = WTD_STATEACTION_CLOSE;
         WinVerifyTrust(null_mut(), &mut action, &mut data as *mut _ as *mut _);
     }
-    from_parts(&status_name(hr), &thumbprint, signer, timestamped)
+    out
+}
+
+#[cfg(not(windows))]
+pub fn read_file(_path: &Path) -> FileSignature {
+    FileSignature { status: "Unsupported".into(), ..Default::default() }
+}
+
+/// Vérifie la signature Authenticode d'un fichier : valide et d'un certificat de la suite.
+#[cfg(windows)]
+pub fn check_file(path: &Path) -> Signature {
+    let s = read_file(path);
+    from_parts(&s.status, &s.thumbprint, s.signer, s.timestamp_der.is_some())
 }
 
 /// Nom de l'état renvoyé par WinVerifyTrust (mêmes noms que l'état Authenticode de
@@ -168,6 +211,23 @@ mod tests {
         let sig = check_file(Path::new(&path));
         eprintln!("{sig:?}");
         assert!(matches!(sig, Signature::Trusted { timestamped: true, .. }), "{sig:?}");
+    }
+
+    /// Programme signé de Windows (signature intégrée et horodatée) : signataire lu.
+    #[cfg(windows)]
+    #[test]
+    fn windows_program_signature_is_read() {
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+        let s = read_file(&Path::new(&root).join("explorer.exe"));
+        // explorer.exe peut être signé par catalogue (pas de signature intégrée) : alors
+        // seul l'état est garanti.
+        if s.signer_der.is_some() {
+            assert_eq!(s.thumbprint.len(), 40, "{s:?}");
+            assert!(!s.signer.is_empty());
+        }
+        let unsigned = read_file(&std::env::current_exe().unwrap());
+        assert_eq!(unsigned.status, "NotSigned", "{unsigned:?}");
+        assert!(unsigned.signer_der.is_none() && unsigned.timestamp_der.is_none());
     }
 
     /// Le binaire de test n'est pas signé : jamais « de confiance ».
