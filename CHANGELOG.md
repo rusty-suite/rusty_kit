@@ -8,6 +8,12 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.24.1] - 2026-12-14
+
+### Modifié
+- `rusty_core::signature::check_file` vérifie la signature Authenticode par l'API Windows (WinVerifyTrust et CryptoAPI : empreinte du certificat, titulaire, horodatage), sans lancer aucun programme. L'ancien passage par PowerShell `-EncodedCommand` (au démarrage, pour « À propos », et avant chaque mise à jour) déclenchait des alertes des antivirus. La vérification est plus rapide et ne dépend pas du réseau (pas de contrôle de révocation en ligne).
+
+
 ## [0.24.0] - 2026-12-10
 
 ### Ajouté
