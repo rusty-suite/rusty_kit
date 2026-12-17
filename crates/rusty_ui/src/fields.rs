@@ -53,8 +53,10 @@ fn field_frame(ui: &mut Ui, focused_color: Option<Color32>, error: bool, add: im
         .corner_radius(radius(t::RADIUS_MD))
         .inner_margin(margin_xy(t::SPACE_2, 0.0))
         .show(ui, |ui| {
-            ui.set_min_height(t::FIELD_HEIGHT);
-            ui.horizontal_centered(add).inner
+            // Hauteur fixe : `horizontal_centered` prendrait toute la hauteur disponible,
+            // immense dans une zone défilante (le champ devenait un grand rectangle).
+            let size = egui::vec2(ui.available_width(), t::FIELD_HEIGHT);
+            ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), add).inner
         });
     let response = inner.inner;
     let color = if error {
@@ -286,4 +288,34 @@ pub fn copy_value(ui: &mut Ui, id_salt: impl std::hash::Hash, value: &str) -> Re
     }
     let tip = if copied { kit.copied.clone() } else { kit.copy.clone() };
     response.on_hover_text(tip)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Hauteur occupée par un champ avec libellé, dessiné dans une zone défilante.
+    fn field_height_in_scroll_area() -> f32 {
+        let ctx = egui::Context::default();
+        crate::install(&ctx);
+        let mut height = 0.0;
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                egui::ScrollArea::vertical().max_height(440.0).auto_shrink([false, true]).show(ui, |ui| {
+                    let mut value = String::from("Profil");
+                    let r = ui.scope(|ui| TextField { label: Some("Nom"), ..Default::default() }.show(ui, &mut value)).response.rect;
+                    height = r.height();
+                });
+            });
+        });
+        height
+    }
+
+    /// Un champ garde sa hauteur normale dans une zone défilante (il prenait toute la
+    /// hauteur disponible : un très grand rectangle dans les fenêtres d'édition).
+    #[test]
+    fn field_keeps_its_height_in_a_scroll_area() {
+        let h = field_height_in_scroll_area();
+        assert!(h > t::FIELD_HEIGHT && h < t::FIELD_HEIGHT + 40.0, "hauteur du champ et de son libellé : {h}");
+    }
 }
