@@ -8,6 +8,9 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Corrigé
+- Champs de saisie (`TextField` et champs du kit) : dans une zone défilante, le champ prenait toute la hauteur disponible et devenait un très grand rectangle (fenêtre « Nouveau profil » de rusty_netprofile). Il garde maintenant sa hauteur normale.
+
 ## [0.26.0] - 2026-12-14
 
 ### Ajouté
