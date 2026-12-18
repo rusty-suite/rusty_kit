@@ -8,6 +8,10 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Ajouté
+- `rusty_core::ocr` : reconnaissance de texte (OCR intégré à Windows, sans programme lancé ; indisponible ailleurs pour l'instant), sur des octets RGBA bruts ; partagée par rusty_pdf et rusty_photo.
+- `rusty_core::injection` : détection des injections de prompt (formules en anglais, français, allemand, italien, balises de conversation, caractères invisibles, texte caché), partagée par rusty_pdf et rusty_photo.
+
 ## [0.26.2] - 2026-12-18
 
 ### Corrigé
