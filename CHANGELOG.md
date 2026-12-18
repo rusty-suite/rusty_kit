@@ -8,6 +8,14 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.28.0] - 2026-12-19
+
+### Ajouté
+- `rusty_server::service` : actions `Stop` et `Start` (et `Service::stop` / `Service::start`). Le serveur en service s'arrête et redémarre depuis la fenêtre du programme sans retirer le service ; « Démarrer avec l'ordinateur » reste actif. Droits d'administration demandés comme pour les autres actions.
+
+### Modifié
+- `copy_value` : la valeur complète est annoncée aux lecteurs d'écran (le texte affiché peut être raccourci).
+
 ## [0.27.0] - 2026-12-18
 
 ### Ajouté
