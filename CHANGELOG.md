@@ -8,6 +8,8 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.26.2] - 2026-12-18
+
 ### Corrigé
 - Bandeaux (`banner`) : dans une carte élargie par un long contenu ou une zone défilante, le bandeau dépassait du cadre et son texte était coupé. Sa largeur est maintenant bornée à la partie visible de la page et le texte passe à la ligne.
 
