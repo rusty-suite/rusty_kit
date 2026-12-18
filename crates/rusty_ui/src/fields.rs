@@ -270,6 +270,8 @@ pub fn copy_value(ui: &mut Ui, id_salt: impl std::hash::Hash, value: &str) -> Re
     let copied = recently_copied(ui, id);
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, t::FIELD_HEIGHT), Sense::click());
+    // Valeur complète annoncée aux lecteurs d'écran (le texte dessiné peut être élidé).
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), value));
     let border = if copied { t::SUCCESS } else { t::BORDER };
     ui.painter().rect(rect, radius(t::RADIUS_MD), t::BG_PANEL, Stroke::new(1.0, border), StrokeKind::Inside);
     let icon_rect = egui::Rect::from_center_size(rect.right_center() - Vec2::new(t::ICON_BUTTON / 2.0 + 2.0, 0.0), Vec2::splat(t::ICON_BUTTON));
