@@ -46,24 +46,36 @@ impl Tone {
 /// d'état, texte neutre. Elle reste jusqu'à la prochaine action.
 pub fn banner(ui: &mut Ui, tone: Tone, title: &str, text: Option<&str>) {
     let (bg, border) = tone.bg();
+    // Largeur bornée à la partie *visible* de la page : la largeur disponible peut la
+    // dépasser (carte élargie par un long contenu, zone défilante), et le bandeau sortait
+    // alors du cadre, son texte coupé. Le texte passe à la ligne dans cette largeur.
+    let visible = ui.clip_rect().right() - ui.cursor().left();
+    let outer = ui.available_width().min(visible).max(BANNER_MIN_WIDTH);
+    // Marges intérieures et trait du cadre (1 point de chaque côté) retirés.
+    let inner = outer - 2.0 * t::SPACE_4 - 2.0;
     egui::Frame::new()
         .fill(bg)
         .stroke(Stroke::new(1.0, border))
         .corner_radius(radius(t::RADIUS_LG))
         .inner_margin(margin(t::SPACE_4))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
+            ui.set_width(inner);
+            ui.set_max_width(inner);
             ui.horizontal_top(|ui| {
                 ui.label(crate::icons::rich(tone.icon(), 20.0).color(tone.color()));
                 ui.vertical(|ui| {
-                    ui.label(Text::BodyStrong.rich(title).color(t::TEXT_PRIMARY));
+                    ui.set_max_width(ui.available_width());
+                    ui.add(egui::Label::new(Text::BodyStrong.rich(title).color(t::TEXT_PRIMARY)).wrap());
                     if let Some(text) = text {
-                        ui.label(Text::Body.rich(text).color(t::TEXT_SECONDARY));
+                        ui.add(egui::Label::new(Text::Body.rich(text).color(t::TEXT_SECONDARY)).wrap());
                     }
                 });
             });
         });
 }
+
+/// Largeur minimale d'un bandeau (une fenêtre très étroite reste lisible).
+const BANNER_MIN_WIDTH: f32 = 160.0;
 
 // ── Notifications ────────────────────────────────────────────────────────────
 
@@ -305,5 +317,32 @@ pub fn progress_bar(ui: &mut Ui, id_salt: impl std::hash::Hash, fraction: f32, l
                     ui.label(Text::MonoSmall.rich(format!("{time}  {}", s.label)).color(color));
                 }
             });
+    }
+}
+
+#[cfg(test)]
+mod banner_tests {
+    use super::*;
+
+    /// Un bandeau dans une zone plus large que la partie visible (carte élargie par un long
+    /// contenu) reste dans la partie visible : il ne déborde plus du cadre.
+    #[test]
+    fn banner_stays_inside_the_visible_page() {
+        let ctx = egui::Context::default();
+        crate::install(&ctx);
+        let (mut right, mut clip) = (0.0, 0.0);
+        let text = "This card gave itself a backup address (169.254.x.x): the DHCP server did not answer. Renew the lease, or check the connection.";
+        let _ = ctx.run(egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 400.0))), ..Default::default() }, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                clip = ui.clip_rect().right();
+                // Contenu plus large que la page (comme une grille aux longues valeurs).
+                ui.allocate_ui(egui::vec2(1400.0, 300.0), |ui| {
+                    ui.set_min_width(1400.0);
+                    let r = ui.scope(|ui| banner(ui, Tone::Warning, "No DHCP answer", Some(text))).response.rect;
+                    right = r.right();
+                });
+            });
+        });
+        assert!(right <= clip + 0.5, "bandeau jusqu'à {right}, partie visible jusqu'à {clip}");
     }
 }
