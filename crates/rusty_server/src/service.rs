@@ -83,6 +83,10 @@ pub enum AdminAction {
     Install,
     Uninstall,
     Restart,
+    /// Arrête le serveur sans retirer le service (il redémarrera avec l'ordinateur).
+    Stop,
+    /// Démarre le service installé.
+    Start,
 }
 
 impl AdminAction {
@@ -91,6 +95,8 @@ impl AdminAction {
             AdminAction::Install => "install",
             AdminAction::Uninstall => "uninstall",
             AdminAction::Restart => "restart",
+            AdminAction::Stop => "stop",
+            AdminAction::Start => "start",
         }
     }
 }
@@ -103,6 +109,8 @@ pub fn admin_args(args: &[String]) -> Option<(AdminAction, Service)> {
         "install" => AdminAction::Install,
         "uninstall" => AdminAction::Uninstall,
         "restart" => AdminAction::Restart,
+        "stop" => AdminAction::Stop,
+        "start" => AdminAction::Start,
         _ => return None,
     };
     let (id, display, data) = (args.get(i + 2)?, args.get(i + 3)?, args.get(i + 4)?);
@@ -268,6 +276,8 @@ impl Service {
                 let _ = task::stop(TASK_FOLDER, &self.id);
                 task::run(TASK_FOLDER, &self.id)
             }
+            AdminAction::Stop => task::stop(TASK_FOLDER, &self.id),
+            AdminAction::Start => task::run(TASK_FOLDER, &self.id),
         }
     }
 
@@ -347,6 +357,33 @@ impl Service {
             elevated(&[&["systemctl", "restart", &self.unit_name()]])
         }
     }
+
+    /// Arrête le serveur en service sans le retirer : « Démarrer avec l'ordinateur » reste
+    /// actif, le service repart au prochain démarrage (ou avec [`Service::start`]).
+    pub fn stop(&self) -> Result<(), String> {
+        #[cfg(windows)]
+        let r = self.elevated_action(AdminAction::Stop);
+        #[cfg(not(windows))]
+        let r = elevated(&[&["systemctl", "stop", &self.unit_name()]]);
+        // Le fichier d'état n'est plus rafraîchi : on l'efface pour que l'interface voie
+        // l'arrêt tout de suite, sans attendre qu'il devienne périmé.
+        if r.is_ok() {
+            clear_status(&self.data_dir);
+        }
+        r
+    }
+
+    /// Démarre le service installé (après [`Service::stop`]).
+    pub fn start(&self) -> Result<(), String> {
+        #[cfg(windows)]
+        {
+            self.elevated_action(AdminAction::Start)
+        }
+        #[cfg(not(windows))]
+        {
+            elevated(&[&["systemctl", "start", &self.unit_name()]])
+        }
+    }
 }
 
 /// Action sur le service, demandée depuis l'interface.
@@ -355,6 +392,10 @@ pub enum Action {
     Install,
     Restart,
     Uninstall,
+    /// Arrêt du serveur, service conservé.
+    Stop,
+    /// Démarrage du service installé.
+    Start,
 }
 
 /// Intervalle de relecture de l'état par l'interface.
@@ -423,6 +464,8 @@ impl Controller {
                 Action::Install => svc.install(),
                 Action::Restart => svc.restart(),
                 Action::Uninstall => svc.uninstall(),
+                Action::Stop => svc.stop(),
+                Action::Start => svc.start(),
             };
             let _ = tx.send((action, r));
         });
@@ -514,6 +557,12 @@ mod tests {
         assert_eq!(got.exe, std::env::current_exe().unwrap());
         assert!(admin_args(&["prog".into(), ADMIN_ARG.into(), "format-disk".into(), "a".into(), "b".into(), "c".into()]).is_none());
         assert!(admin_args(&["prog".into(), SERVE_ARG.into()]).is_none());
+        // Arrêt et démarrage passent aussi par l'instance élevée.
+        for action in [AdminAction::Stop, AdminAction::Start, AdminAction::Install, AdminAction::Uninstall] {
+            let mut args = vec!["prog.exe".to_string()];
+            args.extend(svc.admin_command(action));
+            assert_eq!(admin_args(&args).map(|(a, _)| a), Some(action));
+        }
     }
 
     #[test]
