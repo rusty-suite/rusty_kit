@@ -7,10 +7,12 @@
 
 pub mod compat;
 pub mod elevate;
+pub mod injection;
 pub mod instance;
 pub mod journal;
 pub mod lang;
 pub mod net;
+pub mod ocr;
 pub mod paths;
 pub mod print;
 pub mod process;

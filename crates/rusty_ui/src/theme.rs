@@ -151,6 +151,12 @@ fn fonts() -> FontDefinitions {
 }
 
 /// Applique la charte au contexte egui : polices, styles de texte, couleurs, espacements.
+/// Polices de l'interface, pour les programmes qui dessinent du texte eux-mêmes (calques
+/// de texte de rusty_photo) : même rendu que l'interface, sans dépendre des polices du
+/// système.
+pub const FONT_REGULAR: &[u8] = include_bytes!("../fonts/Inter-Regular.ttf");
+pub const FONT_BOLD: &[u8] = include_bytes!("../fonts/Inter-Bold.ttf");
+
 pub fn install(ctx: &Context) {
     ctx.set_fonts(fonts());
     // Thème unique sombre (charte) : on ne suit pas le thème clair du système.
