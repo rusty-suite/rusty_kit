@@ -8,6 +8,12 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.29.0] - 2026-12-21
+
+### Ajouté
+- `range_slider` : sélecteur de plage à deux poignées (début, fin) avec curseur de lecture facultatif ; glisser une poignée, glisser la plage entière, ou placer le curseur ; valeurs arrondies au pas donné. Sert à choisir un passage d'une vidéo (boucle, découpe) ou n'importe quel intervalle.
+- `zoomable_image` et `ZoomState` : vue d'image zoomable à la molette autour du pointeur, déplacement en glissant, double-clic pour ajuster ; rend le rectangle de l'image pour y dessiner des repères.
+
 ## [0.28.0] - 2026-12-19
 
 ### Ajouté
