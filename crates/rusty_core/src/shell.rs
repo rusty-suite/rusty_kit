@@ -10,6 +10,12 @@
 //! Linux : fichier `.desktop` (menu « Ouvrir avec »), `xdg-mime` pour le programme par
 //! défaut, menu de service Dolphin (KDE) et script Nautilus (GNOME) pour le clic droit.
 //!
+//! Fichiers propres à un programme (`DocumentType`, ex. `.rmock`) : une icône de document
+//! distincte de celle de l'exe (feuille à coin plié, voir `tools/icon_render --document`).
+//! Windows : un ProgID par extension dont l'icône est une ressource de l'exe (`exe,-N`) ;
+//! l'extension est revendiquée si personne d'autre ne l'a. Linux : type MIME déclaré dans
+//! `~/.local/share/mime` avec son icône dans le thème `hicolor` de l'utilisateur.
+//!
 //! Plusieurs fichiers sélectionnés : l'explorateur lance une fois le programme par
 //! fichier ; l'instance unique (`instance`) regroupe ces lancements dans la fenêtre déjà
 //! ouverte.
@@ -35,8 +41,30 @@ pub struct Verb {
     pub mime_types: Vec<String>,
 }
 
+/// Fichier propre à une application, avec sa propre icône de document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentType {
+    /// Extension (« .rmock »).
+    pub extension: String,
+    /// Type MIME (Linux) : « application/x-rusty-mockup ».
+    pub mime_type: String,
+    /// Description du type (« Maquette Rusty Mockup »).
+    pub description: String,
+    /// Windows : numéro de la ressource icône dans l'exe (ajoutée par `build.rs`).
+    pub icon_resource: u16,
+    /// Linux : icône PNG 256 × 256 du document.
+    pub icon_png: &'static [u8],
+}
+
+impl DocumentType {
+    /// Nom d'icône freedesktop du type MIME (« application-x-rusty-mockup »).
+    pub fn icon_name(&self) -> String {
+        self.mime_type.replace('/', "-")
+    }
+}
+
 /// Type de fichier qu'une application sait ouvrir (« Ouvrir avec », programme par défaut).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct FileType {
     /// Identifiant de l'application (« rusty_pdf »).
     pub app_id: String,
@@ -46,6 +74,8 @@ pub struct FileType {
     pub description: String,
     pub extensions: Vec<String>,
     pub mime_types: Vec<String>,
+    /// Fichiers propres à l'application (icône de document) ; vide si elle n'en a pas.
+    pub documents: Vec<DocumentType>,
 }
 
 /// Issue d'une demande « programme par défaut ».
@@ -67,6 +97,33 @@ impl FileType {
     /// `Applications\<app>.exe` quand elle a été choisie par « Ouvrir avec ».
     pub fn is_own_prog_id(&self, prog_id: &str) -> bool {
         prog_id.eq_ignore_ascii_case(&self.prog_id()) || prog_id.eq_ignore_ascii_case(&format!(r"Applications\{}.exe", self.app_id))
+    }
+
+    /// ProgID Windows d'un fichier propre : « RustySuite.rusty_mockup.rmock ».
+    pub fn document_prog_id(&self, doc: &DocumentType) -> String {
+        format!("{}.{}", self.prog_id(), doc.extension.trim_start_matches('.').to_lowercase())
+    }
+
+    /// Déclaration des types MIME propres (Linux, `shared-mime-info`).
+    pub fn mime_package(&self) -> String {
+        let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+        let mut x = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\n");
+        for d in &self.documents {
+            x.push_str(&format!(
+                "  <mime-type type=\"{}\">\n    <comment>{}</comment>\n    <icon name=\"{}\"/>\n    <glob pattern=\"*{}\"/>\n  </mime-type>\n",
+                esc(&d.mime_type),
+                esc(&d.description),
+                esc(&d.icon_name()),
+                esc(&d.extension.to_lowercase())
+            ));
+        }
+        x.push_str("</mime-info>\n");
+        x
+    }
+
+    /// Nom du fichier de déclaration MIME Linux : « rustysuite-rusty_mockup.xml ».
+    pub fn mime_file(&self) -> String {
+        format!("{}-{}.xml", VENDOR.to_lowercase(), self.app_id)
     }
 
     /// Nom du fichier `.desktop` Linux : « rustysuite-rusty_pdf.desktop ».
@@ -199,6 +256,26 @@ mod imp {
             let (k, _) = hkcu().create_subkey(format!(r"{classes}\{}\OpenWithProgids", norm_ext(ext)))?;
             k.set_value(&prog, &"")?;
         }
+        // Fichiers propres : un ProgID chacun, icône de document tirée des ressources de
+        // l'exe. Une extension que personne n'a revendiquée l'est par l'application (son
+        // icône s'affiche alors même sans choix de programme par défaut).
+        for d in &ft.documents {
+            let dp = ft.document_prog_id(d);
+            let (k, _) = hkcu().create_subkey(format!(r"{classes}\{dp}"))?;
+            k.set_value("", &d.description)?;
+            k.set_value("FriendlyTypeName", &d.description)?;
+            let (icon, _) = k.create_subkey("DefaultIcon")?;
+            icon.set_value("", &format!("{exe_s},-{}", d.icon_resource))?;
+            let (open, _) = k.create_subkey(r"shell\open\command")?;
+            open.set_value("", &command_line(exe, &[]))?;
+            let (e, _) = hkcu().create_subkey(format!(r"{classes}\{}", norm_ext(&d.extension)))?;
+            let (owp, _) = e.create_subkey("OpenWithProgids")?;
+            owp.set_value(&dp, &"")?;
+            let current: String = e.get_value("").unwrap_or_default();
+            if current.is_empty() || current.starts_with(&format!("{VENDOR}.")) {
+                e.set_value("", &dp)?;
+            }
+        }
         // Capacités : l'application apparaît dans « Applications par défaut ».
         let caps_path = format!(r"{software}\{VENDOR}\{}\Capabilities", ft.app_id);
         let (caps, _) = hkcu().create_subkey(&caps_path)?;
@@ -206,7 +283,9 @@ mod imp {
         caps.set_value("ApplicationDescription", &ft.description)?;
         let (assoc, _) = caps.create_subkey("FileAssociations")?;
         for ext in &ft.extensions {
-            assoc.set_value(norm_ext(ext), &prog)?;
+            // Fichier propre : son ProgID (et son icône) ; sinon le ProgID de l'application.
+            let p = ft.documents.iter().find(|d| norm_ext(&d.extension) == norm_ext(ext)).map(|d| ft.document_prog_id(d)).unwrap_or_else(|| prog.clone());
+            assoc.set_value(norm_ext(ext), &p)?;
         }
         let (reg, _) = hkcu().create_subkey(format!(r"{software}\RegisteredApplications"))?;
         reg.set_value(&ft.app_name, &caps_path)?;
@@ -220,6 +299,20 @@ mod imp {
         for ext in &ft.extensions {
             if let Ok(k) = hkcu().open_subkey_with_flags(format!(r"{classes}\{}\OpenWithProgids", norm_ext(ext)), winreg::enums::KEY_SET_VALUE) {
                 let _ = k.delete_value(&prog);
+            }
+        }
+        for d in &ft.documents {
+            let dp = ft.document_prog_id(d);
+            let _ = hkcu().delete_subkey_all(format!(r"{classes}\{dp}"));
+            let ext_key = format!(r"{classes}\{}", norm_ext(&d.extension));
+            if let Ok(k) = hkcu().open_subkey_with_flags(format!(r"{ext_key}\OpenWithProgids"), winreg::enums::KEY_SET_VALUE) {
+                let _ = k.delete_value(&dp);
+            }
+            // Revendication retirée seulement si elle est encore la sienne.
+            if let Ok(k) = hkcu().open_subkey_with_flags(&ext_key, winreg::enums::KEY_SET_VALUE | winreg::enums::KEY_QUERY_VALUE) {
+                if k.get_value::<String, _>("").is_ok_and(|v| v == dp) {
+                    let _ = k.delete_value("");
+                }
             }
         }
         let _ = hkcu().delete_subkey_all(format!(r"{software}\{VENDOR}\{}", ft.app_id));
@@ -330,17 +423,46 @@ mod imp {
         data_home().join("applications")
     }
 
+    fn mime_dir() -> PathBuf {
+        data_home().join("mime")
+    }
+
+    fn icon_file(d: &DocumentType) -> PathBuf {
+        data_home().join("icons/hicolor/256x256/mimetypes").join(format!("{}.png", d.icon_name()))
+    }
+
     pub fn register_file_type(ft: &FileType, exe: &Path) -> io::Result<()> {
         let dir = applications();
         std::fs::create_dir_all(&dir)?;
         std::fs::write(dir.join(ft.desktop_file()), desktop_entry(ft, exe))?;
         let _ = std::process::Command::new("update-desktop-database").arg(&dir).status();
+        if !ft.documents.is_empty() {
+            // Types MIME propres et leurs icônes de document.
+            let packages = mime_dir().join("packages");
+            std::fs::create_dir_all(&packages)?;
+            std::fs::write(packages.join(ft.mime_file()), ft.mime_package())?;
+            for d in &ft.documents {
+                let icon = icon_file(d);
+                if let Some(p) = icon.parent() {
+                    std::fs::create_dir_all(p)?;
+                }
+                std::fs::write(icon, d.icon_png)?;
+            }
+            let _ = std::process::Command::new("update-mime-database").arg(mime_dir()).status();
+        }
         Ok(())
     }
 
     pub fn unregister_file_type(ft: &FileType) -> io::Result<()> {
         let _ = std::fs::remove_file(applications().join(ft.desktop_file()));
         let _ = std::process::Command::new("update-desktop-database").arg(applications()).status();
+        if !ft.documents.is_empty() {
+            let _ = std::fs::remove_file(mime_dir().join("packages").join(ft.mime_file()));
+            for d in &ft.documents {
+                let _ = std::fs::remove_file(icon_file(d));
+            }
+            let _ = std::process::Command::new("update-mime-database").arg(mime_dir()).status();
+        }
         Ok(())
     }
 
@@ -464,7 +586,31 @@ mod tests {
             description: "Document PDF".into(),
             extensions: vec![".pdf".into()],
             mime_types: vec!["application/pdf".into()],
+            documents: vec![],
         }
+    }
+
+    fn own() -> FileType {
+        FileType {
+            app_id: "rusty_test".into(),
+            app_name: "Rusty Test".into(),
+            description: "Rusty Test file".into(),
+            extensions: vec![".rtest".into()],
+            mime_types: vec!["application/x-rusty-test".into()],
+            documents: vec![DocumentType { extension: ".RTEST".into(), mime_type: "application/x-rusty-test".into(), description: "Test <file>".into(), icon_resource: 2, icon_png: b"png" }],
+        }
+    }
+
+    #[test]
+    fn own_documents_have_their_own_ids_and_mime_package() {
+        let ft = own();
+        assert_eq!(ft.document_prog_id(&ft.documents[0]), "RustySuite.rusty_test.rtest");
+        assert_eq!(ft.documents[0].icon_name(), "application-x-rusty-test");
+        let x = ft.mime_package();
+        assert!(x.contains(r#"<mime-type type="application/x-rusty-test">"#) && x.contains(r#"<glob pattern="*.rtest"/>"#), "{x}");
+        assert!(x.contains("<comment>Test &lt;file&gt;</comment>"), "texte échappé");
+        assert!(x.contains(r#"<icon name="application-x-rusty-test"/>"#));
+        assert_eq!(ft.mime_file(), "rustysuite-rusty_test.xml");
     }
 
     #[test]
@@ -517,6 +663,24 @@ mod tests {
         assert!(imp::file_type_registered(&classes, &pdf()));
         imp::unregister_file_type(&classes, root, &pdf()).unwrap();
         assert!(!imp::file_type_registered(&classes, &pdf()));
+        // Fichier propre : ProgID et icône de document, extension revendiquée puis rendue.
+        let hk = winreg::RegKey::predef(HKEY_CURRENT_USER);
+        let ft = own();
+        imp::register_file_type(&classes, root, &ft, &exe).unwrap();
+        let icon: String = hk.open_subkey(format!(r"{classes}\RustySuite.rusty_test.rtest\DefaultIcon")).unwrap().get_value("").unwrap();
+        assert_eq!(icon, r"C:\x\rusty_test.exe,-2");
+        let claim: String = hk.open_subkey(format!(r"{classes}\.rtest")).unwrap().get_value("").unwrap();
+        assert_eq!(claim, "RustySuite.rusty_test.rtest");
+        imp::unregister_file_type(&classes, root, &ft).unwrap();
+        assert!(hk.open_subkey(format!(r"{classes}\RustySuite.rusty_test.rtest")).is_err());
+        assert!(hk.open_subkey(format!(r"{classes}\.rtest")).map(|k| k.get_value::<String, _>("").is_err()).unwrap_or(true), "revendication retirée");
+        // Extension déjà revendiquée par un autre programme : jamais prise.
+        let (other, _) = hk.create_subkey(format!(r"{classes}\.rtest")).unwrap();
+        other.set_value("", &"Other.App").unwrap();
+        imp::register_file_type(&classes, root, &ft, &exe).unwrap();
+        assert_eq!(hk.open_subkey(format!(r"{classes}\.rtest")).unwrap().get_value::<String, _>("").unwrap(), "Other.App");
+        imp::unregister_file_type(&classes, root, &ft).unwrap();
+        assert_eq!(hk.open_subkey(format!(r"{classes}\.rtest")).unwrap().get_value::<String, _>("").unwrap(), "Other.App", "celle de l'autre programme reste");
         let _ = winreg::RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(r"Software\RustySuiteTests");
     }
 }

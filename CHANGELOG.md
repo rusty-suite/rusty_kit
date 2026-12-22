@@ -8,6 +8,11 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Ajouté
+- `rusty_core::shell::DocumentType` : fichiers propres à un programme avec leur icône de document, distincte de celle de l'exe. Windows : un ProgID par extension, icône tirée des ressources de l'exe (`exe,-N`), extension revendiquée seulement si personne d'autre ne l'a (et rendue au retrait). Linux : type MIME déclaré dans `~/.local/share/mime` et icône dans le thème `hicolor` de l'utilisateur.
+- `rusty_core::mcp` : connecteur IA local (serveur MCP, réponses JSON) pour qu'un agent utilise les outils d'une application sous les yeux de l'utilisateur. Écoute sur 127.0.0.1 seulement, jeton aléatoire de 256 bits comparé en temps constant, en-têtes `Host` et `Origin` vérifiés (rebinding DNS), requêtes limitées à 1 Mo, JSON-RPC strict ; seuls les outils fournis par l'application sont exposés.
+- `tools/icon_render --document <pictogramme.svg> <LIBELLÉ> <dossier> <nom>` : icônes de document de la charte (feuille sombre à coin plié, pictogramme du type, libellé de l'extension dès 32 px), PNG 16 à 256 px et ICO.
+
 ## [0.29.0] - 2026-12-21
 
 ### Ajouté

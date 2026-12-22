@@ -11,6 +11,7 @@ pub mod injection;
 pub mod instance;
 pub mod journal;
 pub mod lang;
+pub mod mcp;
 pub mod net;
 pub mod ocr;
 pub mod paths;
