@@ -4,8 +4,8 @@
 //!
 //! Sécurité (le connecteur donne la main sur l'application) :
 //! - écoute sur `127.0.0.1` seulement ; une connexion qui ne vient pas de ce PC est refusée ;
-//! - jeton aléatoire de 256 bits (`Authorization: Bearer …`), comparé en temps constant,
-//!   nouveau à chaque démarrage ;
+//! - jeton aléatoire de 256 bits (`Authorization: Bearer …`, voir `new_token`), comparé
+//!   en temps constant ; l'application le garde chiffré (`secret`) et peut le renouveler ;
 //! - en-têtes `Host` et `Origin` vérifiés : une page web ne peut pas viser le serveur
 //!   local (attaque par rebinding DNS, exigence de la spécification MCP) ;
 //! - requêtes limitées (1 Mo, JSON-RPC 2.0 strict, pas de lot) ;
@@ -96,11 +96,15 @@ fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// Démarre le connecteur sur `127.0.0.1:port` (`0` : port libre choisi par le système).
-pub fn start(host: Arc<dyn ToolHost>, name: &str, version: &str, port: u16) -> std::io::Result<Server> {
+/// Démarre le connecteur sur `127.0.0.1:port` (`0` : port libre choisi par le système)
+/// avec le jeton `token` (au moins 32 caractères, voir `new_token`).
+pub fn start(host: Arc<dyn ToolHost>, name: &str, version: &str, port: u16, token: &str) -> std::io::Result<Server> {
+    if token.len() < 32 {
+        return Err(std::io::Error::other("token too short"));
+    }
     let server = tiny_http::Server::http(("127.0.0.1", port)).map_err(|e| std::io::Error::other(e.to_string()))?;
     let port = server.server_addr().to_ip().map(|a| a.port()).ok_or_else(|| std::io::Error::other("address"))?;
-    let token = new_token()?;
+    let token = token.to_string();
     let (stop, calls) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)));
     let ctx = Context { host, name: name.to_string(), version: version.to_string(), port, token: token.clone(), calls: calls.clone() };
     let flag = stop.clone();
@@ -282,7 +286,8 @@ mod tests {
 
     #[test]
     fn protocol_round_trip_and_access_checks() {
-        let mut s = start(Arc::new(Echo), "test", "1.0", 0).unwrap();
+        assert!(start(Arc::new(Echo), "test", "1.0", 0, "short").is_err(), "jeton trop court refusé");
+        let mut s = start(Arc::new(Echo), "test", "1.0", 0, &new_token().unwrap()).unwrap();
         let (port, token) = (s.port(), s.token().to_string());
         // Sans jeton, mauvais jeton, origine d'une page web : refusés.
         assert_eq!(post(port, None, None, "{}").0, 401);
