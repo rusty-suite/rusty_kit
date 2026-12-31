@@ -25,3 +25,30 @@ Code Rust commun des animations du logo, fourni dans le kit (`crates/rusty_logo`
 - `logo.play_launch(now)` : animation B au démarrage.
 
 Le calcul des images est séparé du rendu et couvert par des tests. Un exemple génère des planches PNG image par image pour vérifier que le rendu correspond à la charte. Testé avec egui / eframe 0.31.
+
+## Icônes de document (fichiers propres à un programme)
+
+Un fichier créé par un programme (`.rmock`, `.rphoto`, `.rsvc`…) porte une icône **qui
+ressemble au programme sans se confondre avec l'exe** : feuille sombre à coin plié
+(fond `#111827`, bord `#263042`), pictogramme du type au centre dans la couleur du
+programme, extension écrite en bas à partir de 32 px (pas de libellé en 16 et 24 px).
+
+1. **Pictogramme** : `assets/doc/<ext>.svg`, 48 × 48, même style que le logo (le logo
+   lui-même convient s'il n'y a qu'un type de fichier).
+2. **Rendu** : `tools/icon_render --document assets/doc/<ext>.svg <EXT> assets/doc <ext>`
+   produit `doc-<ext>-{16..256}.png` et `doc-<ext>.ico`. Vérifier le rendu à l'œil.
+3. **Ressource Windows** (`build.rs`) : `.set_icon_with_id("assets/doc/doc-<ext>.ico", "2")`
+   (3, 4… pour les types suivants) et `cargo:rerun-if-changed` sur le `.ico`.
+4. **Déclaration** : `rusty_core::shell::FileType` avec `documents: vec![DocumentType { extension,
+   mime_type: "application/x-rusty-…", description (texte traduit), icon_resource: 2,
+   icon_png: include_bytes!("../assets/doc/doc-<ext>-256.png") }]`. Le kit écrit un ProgID
+   par extension (`DefaultIcon` = `exe,-N`) sous Windows, un type MIME et une icône hicolor
+   sous Linux. Une extension déjà réclamée par un autre programme n'est **jamais** prise.
+5. **Ouverture** : le chemin arrive en argument (premier lancement) ou par l'instance
+   unique (fenêtre déjà ouverte) ; les deux cas doivent ouvrir le fichier.
+6. **Réglage** pour inscrire/retirer, inscription réécrite au démarrage (`refresh`) pour
+   suivre l'emplacement de l'exe (programme portable).
+7. **Test** : `documents` non vide, bon numéro de ressource, PNG embarqué valide.
+
+Un « fichier » qui est en réalité un dossier (ex. `.rssig`) ne peut pas recevoir d'icône
+de document.

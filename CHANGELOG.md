@@ -8,6 +8,11 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.31.0] - 2026-12-31
+
+### Corrigé
+- `rusty_server::tls` : le certificat HTTPS n'est plus recréé quand une adresse IP de la machine change (DHCP, VPN, carte réseau) ; seul un changement de noms le recrée, avec la même clé. Avant, chaque changement d'adresse donnait une nouvelle empreinte, refusée par les programmes qui l'avaient mémorisée.
+
 ## [0.30.0] - 2026-12-22
 
 ### Ajouté
