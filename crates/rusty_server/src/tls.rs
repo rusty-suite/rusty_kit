@@ -1,7 +1,12 @@
 //! Certificat HTTPS auto-signé, créé au premier démarrage et conservé dans
 //! `<données>/tls/` (cert.pem, key.pem). Il couvre `<nom>.local`, `localhost`, les noms
-//! supplémentaires (domaine interne ou public) et les adresses IP de l'ordinateur ; il est
-//! recréé si l'un d'eux change.
+//! supplémentaires (domaine interne ou public) et les adresses IP de l'ordinateur au moment
+//! de sa création.
+//!
+//! **Stable** : il est gardé tant que les **noms** ne changent pas. Une adresse IP qui change
+//! (DHCP, VPN, carte réseau ajoutée ou retirée) ne le recrée plus : avant, chaque
+//! changement d'adresse donnait une nouvelle empreinte, refusée par les programmes qui
+//! l'avaient mémorisée. Si les noms changent, le nouveau certificat reprend la même clé.
 //!
 //! Un certificat auto-signé chiffre la connexion mais n'est reconnu par aucune autorité :
 //! le navigateur avertit la première fois. L'empreinte SHA-256 affichée par le programme
@@ -33,7 +38,8 @@ pub fn names(machine_name: &str, extra: &[String]) -> Vec<String> {
     n
 }
 
-/// Charge le certificat existant s'il couvre encore les mêmes noms, sinon en crée un.
+/// Charge le certificat existant s'il couvre encore les mêmes noms (les adresses IP ne
+/// comptent pas), sinon en crée un, avec la clé existante si elle est lisible.
 /// `common_name` : nom affiché dans le certificat (nom du programme).
 pub fn load_or_create(data_dir: &Path, common_name: &str, machine_name: &str, extra_names: &[String], ips: &[IpAddr]) -> Result<Material, String> {
     let d = dir(data_dir);
@@ -42,7 +48,9 @@ pub fn load_or_create(data_dir: &Path, common_name: &str, machine_name: &str, ex
     let ip_list: Vec<String> = ips.iter().map(|ip| ip.to_string()).collect();
     let wanted = format!("{};{}", all_names.join(","), ip_list.join(","));
     if let (Ok(cert_pem), Ok(key_pem), Ok(stored)) = (std::fs::read_to_string(&cert_path), std::fs::read_to_string(&key_path), std::fs::read_to_string(&names_path)) {
-        if stored.trim() == wanted {
+        // `names.txt` : « noms;adresses ». Seuls les noms décident de recréer le certificat.
+        let stored_names = stored.trim().split(';').next().unwrap_or("");
+        if stored_names == all_names.join(",") {
             let fingerprint = fingerprint_of(&cert_pem)?;
             return Ok(Material { cert_pem, key_pem, fingerprint });
         }
@@ -52,7 +60,11 @@ pub fn load_or_create(data_dir: &Path, common_name: &str, machine_name: &str, ex
     params.distinguished_name.push(rcgen::DnType::CommonName, common_name);
     params.not_before = rcgen::date_time_ymd(2025, 1, 1);
     params.not_after = rcgen::date_time_ymd(2035, 1, 1);
-    let key = rcgen::KeyPair::generate().map_err(|e| e.to_string())?;
+    // Même clé qu'avant si elle existe (noms changés), sinon une nouvelle.
+    let key = match std::fs::read_to_string(&key_path).ok().and_then(|pem| rcgen::KeyPair::from_pem(&pem).ok()) {
+        Some(k) => k,
+        None => rcgen::KeyPair::generate().map_err(|e| e.to_string())?,
+    };
     let cert = params.self_signed(&key).map_err(|e| e.to_string())?;
     let (cert_pem, key_pem) = (cert.pem(), key.serialize_pem());
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
@@ -83,9 +95,13 @@ mod tests {
         assert!(a.cert_pem.contains("BEGIN CERTIFICATE"));
         assert_eq!(a.fingerprint.len(), 32 * 3 - 1);
         assert_eq!(load_or_create(&dir, "Test", "bureau", &[], &ips).unwrap().fingerprint, a.fingerprint);
-        // Nom de domaine ajouté : nouveau certificat.
+        // Adresse IP changée (DHCP, VPN…) : même certificat, même empreinte.
+        let other_ips: Vec<IpAddr> = vec!["10.0.0.7".parse().unwrap(), "192.168.1.21".parse().unwrap()];
+        assert_eq!(load_or_create(&dir, "Test", "bureau", &[], &other_ips).unwrap().fingerprint, a.fingerprint, "IP changée : certificat gardé");
+        // Nom de domaine ajouté : nouveau certificat, mais la même clé.
         let b = load_or_create(&dir, "Test", "bureau", &["listes.exemple.ch".into()], &ips).unwrap();
         assert_ne!(a.fingerprint, b.fingerprint);
+        assert_eq!(a.key_pem, b.key_pem, "clé reprise");
         let _ = std::fs::remove_dir_all(dir);
     }
 
